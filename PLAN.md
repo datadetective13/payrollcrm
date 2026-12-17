@@ -204,7 +204,7 @@ Estimates assume one full-time developer using AI-assisted coding. **Realistic t
   - all 16,992 CPP and 5,686 EI ranges in CRA's 2026 tables match exactly;
   - every biweekly and monthly tax table value (up to the YMPE) is within 10¢; Ontario matches exactly 98–99% of the time at the tables' 5¢ rounding;
   - CRA's T4127 worked bonus example matches to the cent.
-- ⏳ **PDOC verification:** 10 cases in `packages/payroll-engine/test/fixtures/pdoc/cases.json` need PDOC's results entered (then the test requires a match to the cent).
+- ⏸ **PDOC verification: deferred until before the first real payroll** (not needed for the proof of concept). 10 cases are ready in `packages/payroll-engine/test/fixtures/pdoc/cases.json`; once PDOC's results are entered, the test requires a match to the cent.
 - Next: the other 11 provinces and territories, vacation pay and stat holiday pay rules, commission employees.
 - Rate tables live in `packages/payroll-engine/src/rates/<year>.ts` (one file per year, copied from CRA's T4127 Chapter 8), not in a separate package.
 
@@ -221,7 +221,7 @@ Estimates assume one full-time developer using AI-assisted coding. **Realistic t
 - KYC/KYB onboarding, risk limits per company (cap on payroll size until there's history).
 - Billing taken through the payroll debit.
 - **Beta:** 3–5 friendly small businesses run payroll alongside their current provider for 2 cycles, then switch over.
-- **Launch criteria:** 100% PDOC match; reconciliation clean for 30 days; runbooks for NSF, failed deposits and late remittances.
+- **Launch criteria:** PDOC verification cases entered and matching to the cent; reconciliation clean for 30 days; runbooks for NSF, failed deposits and late remittances.
 
 ### Phase 4: Year-end + ROE (4–6 weeks; must be ready before the first January after launch)
 - T4/T4A + Summary XML filing, employee copies, ROE Web XML.
@@ -284,7 +284,7 @@ Estimates assume one full-time developer using AI-assisted coding. **Realistic t
 
 ## 10. Immediate next steps
 1. **This week (business side):** book a fintech lawyer about MSB and Bank of Canada payment registration, and contact 2–3 payments partners for sandbox access.
-2. **Code:** finish Phase 1: the other provinces, vacation/stat holiday pay; enter PDOC results for the 10 verification cases.
+2. **Code:** finish Phase 1: the other provinces, vacation/stat holiday pay. (PDOC verification is a pre-launch task, not needed for the proof of concept.)
 3. A click-through prototype of the employer pay run flow, to show partners and beta customers.
 
 ### Still open
