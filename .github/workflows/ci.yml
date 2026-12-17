@@ -1,0 +1,48 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  ci:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: payroll
+          POSTGRES_PASSWORD: payroll
+          POSTGRES_DB: payrollcrm_test
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U payroll"
+          --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      DATABASE_URL: postgresql://payroll:payroll@localhost:5432/payrollcrm_test
+      TEST_DATABASE_URL: postgresql://payroll:payroll@localhost:5432/payrollcrm_test
+      # Throwaway values for CI only; never real secrets.
+      BETTER_AUTH_SECRET: ci-only-secret-not-used-anywhere-else-000000
+      BETTER_AUTH_URL: http://localhost:3000
+      FIELD_ENCRYPTION_KEY: AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=
+      NEXT_TELEMETRY_DISABLED: "1"
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      - name: Apply migrations
+        run: npm run migrate:deploy -w @payroll/db
+      - run: npm run typecheck
+      - run: npm run lint
+      - run: npm test
+      - run: npm run build
+      - name: End-to-end smoke test
+        run: |
+          npm run start -w @payroll/web &
+          npx --yes wait-on --timeout 60000 http://localhost:3000/en
+          npm run e2e -w @payroll/web

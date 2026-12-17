@@ -1,0 +1,42 @@
+{
+  "meta": { "title": "Payroll CRM", "description": "La paie pour les petites entreprises canadiennes" },
+  "nav": { "signIn": "Connexion", "signUp": "Essai gratuit", "signOut": "Déconnexion", "switchLang": "English", "dashboard": "Tableau de bord", "security": "Sécurité" },
+  "home": {
+    "headline": "La paie pour les petites entreprises canadiennes",
+    "sub": "Approuvez votre paie. Nous payons votre équipe, versons les retenues à l'ARC et gérons les T4 et les RE.",
+    "cta": "Commencer l'essai gratuit"
+  },
+  "auth": {
+    "name": "Nom complet", "email": "Courriel", "password": "Mot de passe",
+    "passwordHint": "Au moins 12 caractères",
+    "signUpTitle": "Créez votre compte", "signUpButton": "Créer le compte",
+    "signInTitle": "Connexion", "signInButton": "Se connecter",
+    "haveAccount": "Vous avez déjà un compte?", "noAccount": "Nouveau?",
+    "totpTitle": "Code à deux facteurs", "totpHelp": "Entrez le code à 6 chiffres de votre application d'authentification.",
+    "totpButton": "Vérifier", "working": "Traitement…", "genericError": "Une erreur est survenue. Veuillez réessayer."
+  },
+  "security": {
+    "title": "Sécurisez votre compte",
+    "required": "L'authentification à deux facteurs est obligatoire, car ce compte donne accès aux données de paie et bancaires.",
+    "enabled": "L'authentification à deux facteurs est activée.",
+    "confirmPassword": "Confirmez votre mot de passe pour commencer", "start": "Configurer",
+    "scan": "Numérisez ce code QR avec une application d'authentification (Google Authenticator, 1Password, Authy), puis entrez le code à 6 chiffres.",
+    "backupCodes": "Codes de secours : conservez-les en lieu sûr. Chacun fonctionne une seule fois si vous perdez votre téléphone.",
+    "verify": "Activer", "continue": "Continuer"
+  },
+  "onboarding": {
+    "title": "Parlez-nous de votre entreprise",
+    "legalName": "Dénomination sociale", "province": "Province des activités principales",
+    "create": "Créer l'entreprise", "quebecNote": "La paie au Québec arrive bientôt."
+  },
+  "dashboard": {
+    "welcome": "Bienvenue, {name}", "yourCompanies": "Vos entreprises", "addCompany": "Ajouter une entreprise",
+    "stage": { "TRIAL": "Essai", "SETUP": "Configuration", "KYC_REVIEW": "En vérification", "ACTIVE": "Active", "SUSPENDED": "Suspendue", "CHURNED": "Fermée" },
+    "next": "Prochaine étape : employés et première paie (phase 2)."
+  },
+  "provinces": {
+    "AB": "Alberta", "BC": "Colombie-Britannique", "MB": "Manitoba", "NB": "Nouveau-Brunswick", "NL": "Terre-Neuve-et-Labrador",
+    "NS": "Nouvelle-Écosse", "NT": "Territoires du Nord-Ouest", "NU": "Nunavut", "ON": "Ontario", "PE": "Île-du-Prince-Édouard",
+    "QC": "Québec", "SK": "Saskatchewan", "YT": "Yukon"
+  }
+}

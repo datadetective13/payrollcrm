@@ -1,0 +1,42 @@
+{
+  "meta": { "title": "Payroll CRM", "description": "Payroll for Canadian small businesses" },
+  "nav": { "signIn": "Sign in", "signUp": "Start free trial", "signOut": "Sign out", "switchLang": "Français", "dashboard": "Dashboard", "security": "Security" },
+  "home": {
+    "headline": "Payroll for Canadian small businesses",
+    "sub": "Approve your pay run. We pay your team, remit to CRA, and handle T4s and ROEs.",
+    "cta": "Start free trial"
+  },
+  "auth": {
+    "name": "Full name", "email": "Email", "password": "Password",
+    "passwordHint": "At least 12 characters",
+    "signUpTitle": "Create your account", "signUpButton": "Create account",
+    "signInTitle": "Sign in", "signInButton": "Sign in",
+    "haveAccount": "Already have an account?", "noAccount": "New here?",
+    "totpTitle": "Two-factor code", "totpHelp": "Enter the 6-digit code from your authenticator app.",
+    "totpButton": "Verify", "working": "Working…", "genericError": "Something went wrong. Please try again."
+  },
+  "security": {
+    "title": "Secure your account",
+    "required": "Two-factor authentication is required because this account can access payroll and banking data.",
+    "enabled": "Two-factor authentication is on.",
+    "confirmPassword": "Confirm your password to begin", "start": "Set up two-factor",
+    "scan": "Scan this QR code with an authenticator app (Google Authenticator, 1Password, Authy), then enter the 6-digit code.",
+    "backupCodes": "Backup codes: store these somewhere safe. Each works once if you lose your phone.",
+    "verify": "Turn on two-factor", "continue": "Continue"
+  },
+  "onboarding": {
+    "title": "Tell us about your business",
+    "legalName": "Legal business name", "province": "Province of main operations",
+    "create": "Create company", "quebecNote": "Quebec payroll is coming soon."
+  },
+  "dashboard": {
+    "welcome": "Welcome, {name}", "yourCompanies": "Your companies", "addCompany": "Add a company",
+    "stage": { "TRIAL": "Trial", "SETUP": "Setup", "KYC_REVIEW": "Under review", "ACTIVE": "Active", "SUSPENDED": "Suspended", "CHURNED": "Closed" },
+    "next": "Next up: employees and your first pay run (Phase 2)."
+  },
+  "provinces": {
+    "AB": "Alberta", "BC": "British Columbia", "MB": "Manitoba", "NB": "New Brunswick", "NL": "Newfoundland and Labrador",
+    "NS": "Nova Scotia", "NT": "Northwest Territories", "NU": "Nunavut", "ON": "Ontario", "PE": "Prince Edward Island",
+    "QC": "Quebec", "SK": "Saskatchewan", "YT": "Yukon"
+  }
+}

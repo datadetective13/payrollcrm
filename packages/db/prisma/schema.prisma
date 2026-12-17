@@ -1,0 +1,213 @@
+// Payroll CRM database schema.
+// Conventions:
+//  - Every tenant-owned table has `companyId` and must only be queried through
+//    the tenant-scoped helpers in src/tenant.ts.
+//  - Money is stored as Decimal(14,2); never Float.
+//  - AuditEvent rows are append-only (enforced by a DB trigger in the migration).
+
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+// ─────────────────────────────── Auth (Better Auth) ───────────────────────────────
+// Field names must match what Better Auth expects; see apps/web/src/lib/auth.ts.
+
+model User {
+  id               String   @id
+  name             String
+  email            String   @unique
+  emailVerified    Boolean  @default(false)
+  image            String?
+  twoFactorEnabled Boolean? @default(false)
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+
+  // App fields
+  platformRole PlatformRole @default(NONE)
+  locale       Locale       @default(en)
+
+  sessions    Session[]
+  accounts    Account[]
+  twoFactors  TwoFactor[]
+  memberships Membership[]
+
+  @@map("user")
+}
+
+model Session {
+  id        String   @id
+  expiresAt DateTime
+  token     String   @unique
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  ipAddress String?
+  userAgent String?
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@map("session")
+}
+
+model Account {
+  id                    String    @id
+  accountId             String
+  providerId            String
+  userId                String
+  user                  User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  accessToken           String?
+  refreshToken          String?
+  idToken               String?
+  accessTokenExpiresAt  DateTime?
+  refreshTokenExpiresAt DateTime?
+  scope                 String?
+  password              String?
+  createdAt             DateTime  @default(now())
+  updatedAt             DateTime  @updatedAt
+
+  @@index([userId])
+  @@map("account")
+}
+
+model Verification {
+  id         String   @id
+  identifier String
+  value      String
+  expiresAt  DateTime
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  @@index([identifier])
+  @@map("verification")
+}
+
+model TwoFactor {
+  id                      String    @id
+  secret                  String
+  backupCodes             String
+  userId                  String
+  user                    User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  verified                Boolean?  @default(true)
+  failedVerificationCount Int?      @default(0)
+  lockedUntil             DateTime?
+
+  @@index([secret])
+  @@index([userId])
+  @@map("two_factor")
+}
+
+model RateLimit {
+  id          String @id
+  key         String @unique
+  count       Int
+  lastRequest BigInt
+
+  @@map("rate_limit")
+}
+
+// ─────────────────────────────── Tenancy ───────────────────────────────
+
+enum PlatformRole {
+  NONE // regular customer user
+  SUPPORT // back office, read-mostly
+  ADMIN // back office, full access
+}
+
+enum Locale {
+  en
+  fr
+}
+
+enum CompanyRole {
+  OWNER // signs PAD agreement, manages billing and users
+  ADMIN // runs payroll, manages employees
+  APPROVER // can approve pay runs only
+  VIEWER // read-only (e.g. bookkeeper, later)
+}
+
+enum CompanyStage {
+  TRIAL
+  SETUP
+  KYC_REVIEW
+  ACTIVE
+  SUSPENDED
+  CHURNED
+}
+
+enum Province {
+  AB
+  BC
+  MB
+  NB
+  NL
+  NS
+  NT
+  NU
+  ON
+  PE
+  QC
+  SK
+  YT
+}
+
+model Company {
+  id        String       @id @default(uuid(7))
+  legalName String
+  tradeName String?
+  /// CRA business number, 9 digits
+  businessNumber String?
+  /// CRA payroll program account, e.g. 123456789RP0001
+  craPayrollAccount String?
+  province   Province
+  stage      CompanyStage @default(TRIAL)
+  locale     Locale       @default(en)
+  createdAt  DateTime     @default(now())
+  updatedAt  DateTime     @updatedAt
+
+  memberships Membership[]
+  auditEvents AuditEvent[]
+
+  @@map("company")
+}
+
+model Membership {
+  id        String      @id @default(uuid(7))
+  userId    String
+  user      User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  companyId String
+  company   Company     @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  role      CompanyRole
+  createdAt DateTime    @default(now())
+
+  @@unique([userId, companyId])
+  @@index([companyId])
+  @@map("membership")
+}
+
+// ─────────────────────────────── Audit ───────────────────────────────
+
+model AuditEvent {
+  id         String   @id @default(uuid(7))
+  occurredAt DateTime @default(now())
+  /// null for platform-level events (e.g. back-office actions not tied to one company)
+  companyId  String?
+  company    Company? @relation(fields: [companyId], references: [id], onDelete: Restrict)
+  /// user id, or "system" / "worker" for automated actions
+  actorId    String
+  actorIp    String?
+  /// dotted verb, e.g. "company.created", "employee.bank_changed", "payrun.approved"
+  action     String
+  entityType String
+  entityId   String
+  /// before/after snapshot with sensitive fields (SIN, account numbers) masked
+  changes    Json?
+
+  @@index([companyId, occurredAt])
+  @@index([entityType, entityId])
+  @@map("audit_event")
+}
