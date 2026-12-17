@@ -35,6 +35,11 @@ export class Money {
 
   /** Round half up to the cent (CRA convention). */
   toCents(): Money { return new Money(this.value.toDecimalPlaces(2, Decimal.ROUND_HALF_UP)); }
+  /** Round half up to the nearest multiple of `step` (e.g. "0.05", as CRA's printed tables do). */
+  toNearest(step: MoneyInput): Money {
+    const st = Money.of(step).value;
+    return new Money(this.value.dividedBy(st).toDecimalPlaces(0, Decimal.ROUND_HALF_UP).times(st));
+  }
   /** Truncate to the cent, for formulas that require dropping fractions. */
   truncateCents(): Money { return new Money(this.value.toDecimalPlaces(2, Decimal.ROUND_DOWN)); }
 

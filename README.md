@@ -9,7 +9,7 @@ Self-serve payroll for Canadian small businesses. The plan and roadmap are in [P
 | `apps/web` | Next.js 16 app: employer portal, employee portal, `/admin` back office (later). EN/FR under `/en` and `/fr`. |
 | `apps/worker` | Background jobs (pg-boss, stored in Postgres) |
 | `packages/db` | Prisma schema, migrations, tenant scoping, audit log, field encryption |
-| `packages/payroll-engine` | Pure payroll math (`Money` now; CPP/EI/tax in Phase 1) |
+| `packages/payroll-engine` | Pure payroll math: CPP/CPP2/EI, federal + Ontario tax (CRA T4127 Option 1), 2026–2027 rates |
 | `packages/payments` | `PaymentsProvider` interface + fake provider for development |
 
 ## First-time setup
@@ -38,6 +38,14 @@ npm run db:studio    # browse the database
 ```
 
 End-to-end smoke test (needs a running server): `npm run build && npm run start -w @payroll/web`, then `npm run e2e -w @payroll/web`.
+
+## Payroll engine
+
+`calculatePayPeriod(input)` returns CPP, CPP2, EI, federal and Ontario tax, net pay, employer contributions, and every intermediate CRA factor (for audit and "explain this paystub").
+
+- **New tax year:** add `src/rates/<year>.ts` from CRA's T4127 (published each November/December, and in July if rates change), register it in `src/rates/index.ts`, and add tests.
+- **Verification:** `npm run pdoc -w @payroll/payroll-engine` prints the engine's results for the PDOC cases. Enter PDOC's numbers in `test/fixtures/pdoc/cases.json`; the tests then require an exact match.
+- **Rounding:** follows T4127 Chapter 1: CPP, EI and the final tax per pay are rounded to the cent; F5/F5A/F5B are rounded as in CRA's worked examples; other intermediate factors are not.
 
 ## Rules of the codebase
 

@@ -197,10 +197,16 @@ Estimates assume one full-time developer using AI-assisted coding. **Realistic t
 - **Start business-side work now (it's the slowest part):** incorporate, talk to a fintech lawyer about MSB status, shortlist and apply to payments partners, request CRA/ROE Web access. See §8.
 - Research: CRA T4127 (current edition), PDOC test cases, T4 XML schema, ROE Web XML spec, the chosen partner's API docs.
 
-### Phase 1: Payroll engine (6–8 weeks)
-- Engine for federal + 11 non-Quebec jurisdictions: tax, CPP/CPP2, EI, vacation pay, stat holiday pay, bonuses.
-- PDOC regression suite (500+ cases) in CI.
-- *Start with Ontario bi-weekly salaried employees, then widen.*
+### Phase 1: Payroll engine (6–8 weeks): 🟡 in progress
+- ✅ **Ontario + federal, 2026 and 2027** (rates chosen by pay date), weekly / biweekly / semi-monthly / monthly (incl. 27 and 53 pay years).
+- ✅ CPP, CPP2, EI with year-to-date maximums, CPP months (PM), exemptions; TD1 claims, claim codes, additional tax, RRSP/RPP, union dues; bonuses and other non-periodic pay (CRA "TB" method).
+- ✅ Checked against CRA data:
+  - all 16,992 CPP and 5,686 EI ranges in CRA's 2026 tables match exactly;
+  - every biweekly and monthly tax table value (up to the YMPE) is within 10¢; Ontario matches exactly 98–99% of the time at the tables' 5¢ rounding;
+  - CRA's T4127 worked bonus example matches to the cent.
+- ⏳ **PDOC verification:** 10 cases in `packages/payroll-engine/test/fixtures/pdoc/cases.json` need PDOC's results entered (then the test requires a match to the cent).
+- Next: the other 11 provinces and territories, vacation pay and stat holiday pay rules, commission employees.
+- Rate tables live in `packages/payroll-engine/src/rates/<year>.ts` (one file per year, copied from CRA's T4127 Chapter 8), not in a separate package.
 
 ### Phase 2: Product MVP with a fake money rail (8–10 weeks)
 - Company setup wizard, employees, TD1 online, YTD import.
@@ -278,7 +284,7 @@ Estimates assume one full-time developer using AI-assisted coding. **Realistic t
 
 ## 10. Immediate next steps
 1. **This week (business side):** book a fintech lawyer about MSB and Bank of Canada payment registration, and contact 2–3 payments partners for sandbox access.
-2. **Code:** Phase 1: build `packages/payroll-engine` test-driven against PDOC, starting with Ontario bi-weekly salaried employees.
+2. **Code:** finish Phase 1: the other provinces, vacation/stat holiday pay; enter PDOC results for the 10 verification cases.
 3. A click-through prototype of the employer pay run flow, to show partners and beta customers.
 
 ### Still open

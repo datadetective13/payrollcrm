@@ -1,0 +1,25 @@
+{
+  "about": "Cases to verify against CRA's Payroll Deductions Online Calculator (PDOC). For each case, enter the inputs in PDOC (Ontario, salary, the given pay date and frequency), then copy PDOC's results into `pdoc` as strings, e.g. {\"cpp\": \"113.00\", \"cpp2\": \"0.00\", \"ei\": \"32.60\", \"federalTax\": \"...\", \"provincialTax\": \"...\"}. pdoc.test.ts then requires an exact match to the cent.",
+  "cases": [
+    { "id": "bw-2000", "description": "Biweekly $2,000, claim code 1",
+      "input": { "payDate": "2026-06-12", "frequency": "biweekly", "province": "ON", "regularPay": "2000" }, "pdoc": null },
+    { "id": "bw-3500", "description": "Biweekly $3,500 (annualized above YMPE, where the printed tables stop applying)",
+      "input": { "payDate": "2026-06-12", "frequency": "biweekly", "province": "ON", "regularPay": "3500" }, "pdoc": null },
+    { "id": "m-6000", "description": "Monthly $6,000",
+      "input": { "payDate": "2026-06-30", "frequency": "monthly", "province": "ON", "regularPay": "6000" }, "pdoc": null },
+    { "id": "w-900", "description": "Weekly $900",
+      "input": { "payDate": "2026-06-12", "frequency": "weekly", "province": "ON", "regularPay": "900" }, "pdoc": null },
+    { "id": "sm-2500", "description": "Semi-monthly $2,500",
+      "input": { "payDate": "2026-06-15", "frequency": "semimonthly", "province": "ON", "regularPay": "2500" }, "pdoc": null },
+    { "id": "bw-2500-rrsp-union", "description": "Biweekly $2,500 with $100 RRSP and $25 union dues",
+      "input": { "payDate": "2026-06-12", "frequency": "biweekly", "province": "ON", "regularPay": "2500", "deductions": { "retirement": "100", "unionDues": "25" } }, "pdoc": null },
+    { "id": "bw-2500-bonus-5000", "description": "Biweekly $2,500 plus a $5,000 bonus in the same pay (no earlier bonuses)",
+      "input": { "payDate": "2026-06-12", "frequency": "biweekly", "province": "ON", "regularPay": "2500", "nonPeriodicPay": "5000" }, "pdoc": null },
+    { "id": "bw-4000-p19-cpp2", "description": "Biweekly $4,000, pay #19: YTD pensionable $72,000, YTD CPP $4,139.64, YTD EI at max $1,123.07 (CPP2 starts)",
+      "input": { "payDate": "2026-09-18", "frequency": "biweekly", "province": "ON", "regularPay": "4000", "ytd": { "pensionable": "72000", "cpp": "4139.64", "ei": "1123.07" } }, "pdoc": null },
+    { "id": "bw-2000-td1", "description": "Biweekly $2,000, TD1 federal total claim $20,000, TD1ON total claim $15,000",
+      "input": { "payDate": "2026-06-12", "frequency": "biweekly", "province": "ON", "regularPay": "2000", "td1": { "federal": { "kind": "amount", "amount": "20000" }, "ontario": { "kind": "amount", "amount": "15000" } } }, "pdoc": null },
+    { "id": "2027-bw-3000", "description": "2027 rates: biweekly $3,000 paid January 15, 2027",
+      "input": { "payDate": "2027-01-15", "frequency": "biweekly", "province": "ON", "regularPay": "3000" }, "pdoc": null }
+  ]
+}
