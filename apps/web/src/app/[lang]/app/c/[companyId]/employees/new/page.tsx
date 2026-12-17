@@ -20,7 +20,7 @@ async function NewEmployee({ params }: { params: PageProps<"/[lang]/app/c/[compa
   );
   return (
     <ActionForm action={addEmployee} submitLabel={t.create} pendingLabel={dict.company.common.saving} className="card max-w-2xl space-y-5">
-      <h2 className="text-xl font-semibold">{t.newTitle}</h2>
+      <h1 className="page-title">{t.newTitle}</h1>
       <input type="hidden" name="lang" value={lang} />
       <input type="hidden" name="companyId" value={companyId} />
       <div className="grid grid-cols-2 gap-3">

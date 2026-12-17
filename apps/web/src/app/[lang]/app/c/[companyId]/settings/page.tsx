@@ -16,7 +16,7 @@ async function Settings({ params }: { params: PageProps<"/[lang]/app/c/[companyI
   const { company } = await companyContext(lang, companyId, ROLES.manage);
   return (
     <ActionForm action={saveSettings} submitLabel={dict.company.common.save} pendingLabel={dict.company.common.saving} className="card max-w-2xl space-y-5">
-      <h2 className="text-xl font-semibold">{t.title}</h2>
+      <h1 className="page-title">{t.title}</h1>
       <input type="hidden" name="lang" value={lang} />
       <input type="hidden" name="companyId" value={companyId} />
       <div>

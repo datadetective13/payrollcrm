@@ -9,12 +9,20 @@
     "signOut": "Sign out",
     "switchLang": "Français",
     "dashboard": "Dashboard",
-    "security": "Security"
+    "security": "Security",
+    "account": "Account"
   },
   "home": {
     "headline": "Payroll for Canadian small businesses",
     "sub": "Approve your pay run. We pay your team, remit to CRA, and handle T4s and ROEs.",
-    "cta": "Start free trial"
+    "cta": "Start free trial",
+    "eyebrow": "Payroll for Ontario small businesses",
+    "f1Title": "Payroll in minutes",
+    "f1Text": "Check hours, approve, done. CPP, EI and income tax are calculated to the cent with CRA's formulas.",
+    "f2Title": "We move the money",
+    "f2Text": "We withdraw one amount from your bank, pay your team by direct deposit and send the CRA its share on time.",
+    "f3Title": "Paystubs in English and French",
+    "f3Text": "Every employee gets a clear paystub with year-to-date totals and a plain-language explanation."
   },
   "auth": {
     "name": "Full name",
@@ -49,7 +57,8 @@
     "legalName": "Legal business name",
     "province": "Province of main operations",
     "create": "Create company",
-    "quebecNote": "Quebec payroll is coming soon."
+    "quebecNote": "Quebec payroll is coming soon.",
+    "quebecError": "Quebec payroll is coming soon. For now, choose another province."
   },
   "dashboard": {
     "welcome": "Welcome, {name}",
@@ -63,8 +72,13 @@
       "SUSPENDED": "Suspended",
       "CHURNED": "Closed"
     },
-    "next": "Next up: employees and your first pay run (Phase 2).",
-    "open": "Open"
+    "open": "Open",
+    "demoTitle": "See it with a demo company",
+    "demoText": "Creates Maple Street Bakery: 8 employees and 6 months of payroll history, including a bounced payment and a returned deposit, so every screen has realistic data.",
+    "demoButton": "Create demo company",
+    "demoWorking": "Creating… about 10 seconds",
+    "empty": "You don't have a company yet.",
+    "companyCount": "companies"
   },
   "provinces": {
     "AB": "Alberta",
@@ -111,7 +125,38 @@
       "sampleTitle": "Try it with sample employees",
       "sampleHelp": "Adds four fictional Ontario employees (salaried and hourly) so you can see a pay run end to end.",
       "sampleButton": "Add sample employees",
-      "sampleAdded": "Sample employees added."
+      "sampleAdded": "Sample employees added.",
+      "nextPayday": "Next payday",
+      "runNow": "Run payroll",
+      "lastPayroll": "Last payroll",
+      "employeesTile": "Active employees",
+      "craOwed": "Owed to CRA",
+      "dueBy": "Due {date}",
+      "ytdCost": "Payroll cost this year",
+      "costChart": "Payroll cost by month",
+      "asTable": "View as table",
+      "asChart": "View as chart",
+      "month": "Month",
+      "cost": "Total cost",
+      "netPay": "Net pay",
+      "toCra": "To CRA",
+      "attention": "Needs attention",
+      "allGood": "All good. Nothing needs your attention.",
+      "returned": "{name}'s deposit of {amount} came back: {reason}.",
+      "returnedAction": "They've given new bank details; resend it with the next pay.",
+      "bounced": "Payroll for {date} bounced: insufficient funds.",
+      "bouncedResolved": "Fixed: re-run and paid the same day.",
+      "draftWaiting": "Pay run for {date} is waiting for your approval.",
+      "approvedWaiting": "Pay run for {date} is waiting for the bank.",
+      "upcoming": "Coming up",
+      "payday": "Payday",
+      "craPayment": "CRA payment for {month}",
+      "inDays": "in {n} days",
+      "today": "today",
+      "tomorrow": "tomorrow",
+      "viewAll": "View all",
+      "employeesN": "{n} employees",
+      "paidOn": "paid {date}"
     },
     "settings": {
       "title": "Payroll settings",
@@ -166,7 +211,9 @@
       "td1Ontario": "Ontario total claim amount (TD1ON)",
       "additionalTax": "Extra tax per pay (optional)",
       "create": "Save employee",
-      "demo": "Account numbers ending in 9999 simulate a returned deposit."
+      "demo": "Account numbers ending in 9999 simulate a returned deposit.",
+      "count": "{n} active employees",
+      "salaried": "Salaried"
     },
     "payRuns": {
       "title": "Pay runs",
@@ -204,7 +251,7 @@
       "tax": "Income tax",
       "fedTax": "Federal tax",
       "onTax": "Ontario tax",
-      "approve": "Approve and fund",
+      "approve": "Approve payroll",
       "approveConfirm": "Approve this pay run? Your bank account will be debited.",
       "approving": "Approving…",
       "delete": "Delete draft",
@@ -228,7 +275,40 @@
       "failedHelp": "The bank returned the debit, so nobody was paid. Fix the bank account and run payroll again.",
       "stub": "Paystub",
       "draftHelp": "Review the numbers. Nothing has been paid yet.",
-      "returnedHelp": "Returned deposits need the employee's banking fixed, then a re-send (coming next)."
+      "returnedHelp": "Returned deposits need the employee's banking fixed, then a re-send (coming next).",
+      "steps": [
+        "Hours & pay",
+        "Review",
+        "Approve",
+        "Paid"
+      ],
+      "newHelp": "Check hours and add any bonuses. Nothing is paid until you approve.",
+      "approveTitle": "Approve this payroll?",
+      "approveDebit": "We'll withdraw {amount} from your account ending {last4}.",
+      "approvePay": "{n} employees get paid on {date}.",
+      "approveCra": "{amount} goes to the CRA by {date}.",
+      "cancel": "Cancel",
+      "whereMoney": "Where the money goes",
+      "toEmployees": "Net pay to employees",
+      "toCra": "Taxes and contributions for the CRA",
+      "totalWithdrawn": "Withdrawn from your bank",
+      "demoControls": "Demo controls",
+      "fastForward": "Fast-forward to payday",
+      "fastForwardHelp": "In real life the bank takes 1–2 business days. This skips ahead so you can see what happens on payday.",
+      "fastForwarding": "Fast-forwarding…",
+      "timeline": "Progress",
+      "tlApproved": "Approved",
+      "tlFunds": "Funds received from your bank",
+      "tlPaid": "Employees paid by direct deposit",
+      "tlCra": "CRA payment scheduled for {date}",
+      "tlBounced": "Your bank returned the payment (insufficient funds)",
+      "tlWaiting": "Waiting",
+      "details": "Transfer details",
+      "back": "All pay runs",
+      "noRuns": "No pay runs yet. Your first payroll takes a few minutes.",
+      "employeesN": "{n} employees",
+      "payWith": "Pay {n} employees",
+      "reviewHelp": "Nothing has been paid yet. Check the numbers, then approve."
     },
     "stub": {
       "title": "Statement of earnings",
@@ -247,7 +327,21 @@
       "employerContrib": "Employer contributions",
       "explain": "How this was calculated",
       "explainHelp": "CRA formula factors (T4127, Option 1) used for this pay.",
-      "print": "Print"
+      "print": "Print",
+      "plainHelp": "In plain language, using CRA's official formulas for {year}.",
+      "annual": "Tax is worked out as if this pay continued all year: {pay} × {p} pays, less the deductible part of CPP, is {annual} of taxable income a year.",
+      "fed": "Federal tax on {annual} is {before}. Credits for the basic personal amount ({bpa}), CPP, EI and the Canada employment amount bring it to {year} a year, or {perPay} per pay.",
+      "on": "Ontario tax on {annual} is {before}. Credits for the basic personal amount ({bpa}), CPP and EI{extras} bring it to {year} a year, or {perPay} per pay.",
+      "ohp": ", plus the Ontario Health Premium ({amount}),",
+      "surtax": ", plus Ontario surtax ({amount}),",
+      "reduction": ", minus the Ontario tax reduction ({amount}),",
+      "bonusLine": "The bonus is taxed separately: we work out the year's tax with and without it and take the difference from this pay: {fed} federal and {on} Ontario.",
+      "cppLine": "CPP: {rate} of pay above the {exempt} exemption for each pay = {amount}.",
+      "cpp2Line": "CPP2 (second earnings ceiling): {amount}.",
+      "eiLine": "EI: {rate} of insurable pay = {amount}.",
+      "employerLine": "The employer also pays CPP equal to the employee's ({cpp}) and EI at 1.4 times ({ei}). This isn't taken from the paycheque.",
+      "accountant": "Accountant view: CRA formula factors (T4127, Option 1)",
+      "secure": "SIN and bank account are shown masked."
     },
     "reports": {
       "title": "Reports",
@@ -265,5 +359,16 @@
         "PAID": "Paid"
       }
     }
+  },
+  "flash": {
+    "settings": "Payroll settings saved.",
+    "employee": "Employee added.",
+    "samples": "Sample employees added.",
+    "calculated": "Pay run calculated. Review the numbers, then approve.",
+    "approved": "Approved. We've asked your bank for the funds.",
+    "paid": "Payday complete: your team is paid and the CRA payment is scheduled.",
+    "bounced": "Your bank returned the payment, so nobody was paid.",
+    "deleted": "Draft deleted.",
+    "demo": "Demo company ready. Have a look around."
   }
 }

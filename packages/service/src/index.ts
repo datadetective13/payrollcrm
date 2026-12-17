@@ -9,3 +9,5 @@ export {
 export { payrollRegister, remittanceSummary } from "./reports";
 export { suggestPeriod, remittanceDueDate, engineFrequency } from "./periods";
 export { normalizeSin, isoDate } from "./validation";
+export { createDemoCompany, lastBiweeklyPayday } from "./demo";
+export { getDashboard, nextPayday, nextPayDateAfter } from "./dashboard";

@@ -112,14 +112,14 @@ check("employee added; SIN and bank masked in the list", r.status === 303 && emp
 
 // 5. Pay run: calculate (draft) → approve → simulate bank
 r = await submitForm(`${companyPath}/payruns/new`, "Calculate", { payDate: "2026-12-24", periodStart: "2026-12-06", periodEnd: "2026-12-19" });
-const runPath = r.location;
-check("draft pay run calculated", r.status === 303 && /\/payruns\/[0-9a-f-]+$/.test(runPath ?? ""), runPath ?? String(r.status));
+const runPath = r.location?.split("?")[0];
+check("draft pay run calculated", r.status === 303 && /\/payruns\/[0-9a-f-]+$/.test(runPath ?? "") && (r.location ?? "").endsWith("?done=calculated"), r.location ?? String(r.status));
 let run = await get(runPath);
 check("draft shows all 5 employees and isn't paid", ["Ana Silva", "Ben Tremblay", "Chloé Martin", "Dev Patel", "Eve Nguyen"].every((n) => run.text.includes(n)) && run.text.includes("Draft"));
-r = await submitForm(runPath, "Approve and fund");
+r = await submitForm(runPath, "Approve payroll");
 run = await get(runPath);
 check("approved: employer debit pending", run.text.includes("Approved, waiting for funds") && run.text.includes("Debit from employer"));
-r = await submitForm(runPath, "Simulate bank processing");
+r = await submitForm(runPath, "Fast-forward to payday");
 run = await get(runPath);
 const deposits = (run.text.match(/>Deposit to employee/g) ?? []).length; // rendered HTML only, not the hydration payload
 check("paid: 5 deposits settled and CRA remittance due Jan 15", run.text.includes(">Paid<") && deposits === 5 && run.text.includes("Jan 15, 2027"), `deposits=${deposits}`);
@@ -127,13 +127,23 @@ check("paid: 5 deposits settled and CRA remittance due Jan 15", run.text.include
 // 6. Paystub and reports
 const stubHref = /href="([^"]*\/stubs\/[0-9a-f-]+)"/.exec(run.text)?.[1];
 const stub = await get(stubHref);
-check("paystub shows earnings, deductions, net and the CRA factors", stub.text.includes("Statement of earnings") && stub.text.includes("Year to date") && stub.text.includes("regular.federal.K2"));
+check("paystub shows earnings, deductions, net, plain-language explanation and CRA factors", stub.text.includes("Statement of earnings") && stub.text.includes("Year to date") && stub.text.includes("Tax is worked out as if") && stub.text.includes("regular.federal.K2"));
 const fr = await get(stubHref.replace("/en/", "/fr/"));
 check("paystub in French", fr.text.includes("Relevé de paie") && fr.text.includes("Paie nette"));
 const reports = await get(`${companyPath}/reports?year=2026`);
 check("reports: register lists employees, remittance for 2026-12", reports.text.includes("Dev Patel") && reports.text.includes("2026-12"));
 
-// 7. Another user can't see this company
+// 7. Demo company: 6 months of history and a dashboard with things to look at
+r = await submitForm("/en/app", "Create demo company");
+const demoPath = r.location?.split("?")[0];
+const demo = await get(demoPath ?? "/");
+check("demo company: dashboard with tiles, chart and attention items",
+  r.status === 303 && demo.text.includes("Maple Street Bakery") && demo.text.includes("Next payday") &&
+  demo.text.includes("Payroll cost by month") && demo.text.includes("Ben Tremblay") && demo.text.includes("bounced"), r.location ?? String(r.status));
+const demoRuns = await get(`${demoPath}/payruns`);
+check("demo company has 14 pay runs (13 paid, 1 bounced)", (demoRuns.text.match(/>Paid</g) ?? []).length === 13 && demoRuns.text.includes(">Funding failed<"));
+
+// 8. Another user can't see this company
 jar.clear();
 const other = `other-${randomUUID().slice(0, 8)}@example.test`;
 await api("/api/auth/sign-up/email", { name: "Other", email: other, password });

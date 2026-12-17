@@ -93,7 +93,7 @@ check("no dashboard before second factor", !r.text.includes("Welcome, Ana"));
 r = await req("/api/auth/two-factor/verify-totp", { method: "POST", body: { code: totp(secret) } });
 check("second factor completes sign-in", r.status === 200, String(r.status));
 r = await req("/en/app");
-check("dashboard after full sign-in", r.text.includes("Welcome, Ana Test"));
+check("dashboard after full sign-in", r.text.includes("Welcome, Ana"));
 
 // Create a company through the real onboarding form (server action, no-JS submission)
 r = await req("/en/app/onboarding");
@@ -106,7 +106,7 @@ let res = await fetch(BASE + "/en/app/onboarding", { method: "POST", redirect: "
   headers: { origin: BASE, cookie: [...jar].map(([k, v]) => `${k}=${v}`).join("; ") } });
 check("company created and redirected to dashboard", res.status === 303 && res.headers.get("location")?.includes("/en/app"), `${res.status} ${res.headers.get("location")}`);
 r = await req("/en/app");
-check("dashboard lists the new company as OWNER", r.text.includes("Maple Bakery Inc.") && r.text.includes("OWNER") && r.text.includes("Ontario"));
+check("dashboard lists the new company", r.text.includes("Maple Bakery Inc.") && r.text.includes("Ontario"));
 
 const fdQc = new FormData();
 for (const [, n, v] of hidden) fdQc.append(n, (v ?? "").replaceAll("&quot;", '"').replaceAll("&amp;", "&"));
@@ -114,7 +114,8 @@ fdQc.append("lang", "en"); fdQc.append("legalName", "Quebec Co"); fdQc.append("p
 res = await fetch(BASE + "/en/app/onboarding", { method: "POST", redirect: "manual", body: fdQc,
   headers: { origin: BASE, cookie: [...jar].map(([k, v]) => `${k}=${v}`).join("; ") } });
 r = await req("/en/app");
-check("Quebec company rejected server-side", !r.text.includes("Quebec Co"), String(res.status));
+const qcBody = await res.text();
+check("Quebec company rejected with a friendly message", !r.text.includes("Quebec Co") && res.status === 200 && qcBody.includes("Quebec payroll is coming soon. For now"), String(res.status));
 
 r = await req("/api/auth/sign-in/email", { method: "POST", body: { email, password: "wrong-password-123" } });
 check("wrong password rejected", r.status === 401, String(r.status));

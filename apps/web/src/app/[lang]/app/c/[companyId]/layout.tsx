@@ -1,15 +1,18 @@
-import Link from "next/link";
 import { Suspense } from "react";
+import { Skeleton } from "@/components/skeleton";
+import { SidebarNav, SidebarNavFallback, type NavItem } from "@/components/sidebar-nav";
 import { companyContext } from "@/lib/company";
 import { getDictionary } from "../../../dictionaries";
 
 export default function CompanyLayout({ children, params }: LayoutProps<"/[lang]/app/c/[companyId]">) {
   return (
-    <div className="space-y-6">
-      <Suspense fallback={<div className="h-10" />}>
-        <CompanyNav params={params} />
-      </Suspense>
-      {children}
+    <div className="grid gap-8 md:grid-cols-[220px_1fr]">
+      <aside className="no-print md:sticky md:top-24 md:self-start">
+        <Suspense fallback={<div className="space-y-3"><Skeleton className="h-12" /><Skeleton className="h-48" /></div>}>
+          <CompanyNav params={params} />
+        </Suspense>
+      </aside>
+      <div className="min-w-0">{children}</div>
     </div>
   );
 }
@@ -20,17 +23,22 @@ async function CompanyNav({ params }: { params: LayoutProps<"/[lang]/app/c/[comp
   const { company } = await companyContext(lang, companyId);
   const t = dict.company.nav;
   const base = `/${lang}/app/c/${companyId}`;
-  const links: [string, string][] = [
-    [base, t.overview], [`${base}/employees`, t.employees], [`${base}/payruns`, t.payRuns],
-    [`${base}/reports`, t.reports], [`${base}/settings`, t.settings],
+  const items: NavItem[] = [
+    { key: "overview", href: base, label: t.overview },
+    { key: "employees", href: `${base}/employees`, label: t.employees },
+    { key: "payruns", href: `${base}/payruns`, label: t.payRuns },
+    { key: "reports", href: `${base}/reports`, label: t.reports },
+    { key: "settings", href: `${base}/settings`, label: t.settings },
   ];
   return (
-    <div className="border-b pb-3">
-      <p className="text-sm text-slate-500"><Link href={`/${lang}/app`} className="hover:underline">{t.allCompanies}</Link> /</p>
-      <h1 className="text-2xl font-semibold">{company.legalName}</h1>
-      <nav className="mt-3 flex flex-wrap gap-5 text-sm">
-        {links.map(([href, label]) => <Link key={href} href={href} className="text-emerald-800 hover:underline">{label}</Link>)}
-      </nav>
+    <div className="space-y-4">
+      <div className="rounded-xl border bg-white p-4 shadow-sm">
+        <p className="text-xs font-medium uppercase tracking-wide text-slate-400">{dict.provinces[company.province]}</p>
+        <p className="mt-0.5 font-semibold leading-snug">{company.tradeName ?? company.legalName}</p>
+      </div>
+      <Suspense fallback={<SidebarNavFallback items={items} />}>
+        <SidebarNav items={items} />
+      </Suspense>
     </div>
   );
 }

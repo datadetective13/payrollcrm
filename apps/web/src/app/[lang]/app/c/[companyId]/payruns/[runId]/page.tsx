@@ -1,14 +1,16 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
-import { getPayRun, isReadyForPayroll } from "@payroll/service";
+import { getPayRun, isReadyForPayroll, remittanceDueDate } from "@payroll/service";
 import { ActionForm } from "@/components/action-form";
+import { AlertIcon, CheckCircleIcon, CheckIcon, ClockIcon, FastForwardIcon, XCircleIcon } from "@/components/icons";
+import { StatusBadge } from "@/components/status-badge";
+import { Stepper } from "@/components/stepper";
 import { can, companyContext } from "@/lib/company";
 import { date, money } from "@/lib/format";
-import { getDictionary } from "../../../../../dictionaries";
+import { fmt, getDictionary } from "../../../../../dictionaries";
 import { approveRun, deleteDraft, simulateBank } from "../../actions";
 import { Loading } from "../../loading-text";
-import { StatusBadge } from "@/components/status-badge";
 
 type Props = PageProps<"/[lang]/app/c/[companyId]/payruns/[runId]">;
 
@@ -25,78 +27,163 @@ async function PayRun({ params }: { params: Props["params"] }) {
   if (!run) notFound();
   const base = `/${lang}/app/c/${companyId}`;
   const hidden = (<><input type="hidden" name="lang" value={lang} /><input type="hidden" name="companyId" value={companyId} /><input type="hidden" name="runId" value={run.id} /></>);
-  const returned = run.movements.filter((m) => m.kind === "EMPLOYEE_PAYOUT" && m.status === "RETURNED");
+  const sum = (k: "cpp" | "cpp2" | "ei" | "federalTax" | "provincialTax" | "gross" | "net") => run.stubs.reduce((a, s) => a + Number(s[k]), 0);
+
+  const stepIndex = { DRAFT: 1, APPROVED: 3, FUNDING_FAILED: 3, PAID: 4 }[run.status];
+  const debit = run.movements.find((m) => m.kind === "EMPLOYER_DEBIT");
+  const payouts = run.movements.filter((m) => m.kind === "EMPLOYEE_PAYOUT");
+  const returned = payouts.filter((m) => m.status === "RETURNED");
+  const craDue = run.remittances[0]?.dueDate ?? remittanceDueDate(run.payDate);
+
+  type Step = { state: "done" | "wait" | "fail"; title: string; detail?: string };
+  const timeline: Step[] = run.status === "DRAFT" ? [] : [
+    { state: "done", title: t.tlApproved, ...(run.approvedAt ? { detail: date(lang, run.approvedAt) } : {}) },
+    debit?.status === "RETURNED" || run.status === "FUNDING_FAILED"
+      ? { state: "fail", title: t.tlBounced, detail: t.failedHelp }
+      : { state: debit?.status === "SETTLED" ? "done" : "wait", title: t.tlFunds, detail: money(lang, run.totalFunding) },
+    ...(run.status === "FUNDING_FAILED" ? [] : [
+      { state: payouts.length ? "done" : "wait", title: t.tlPaid, detail: payouts.length ? `${payouts.length - returned.length}/${payouts.length} · ${date(lang, run.payDate)}` : date(lang, run.payDate) } as Step,
+      { state: run.remittances.length ? "done" : "wait", title: fmt(t.tlCra, { date: date(lang, craDue) }), detail: money(lang, run.totalRemittance) } as Step,
+    ]),
+  ];
 
   return (
     <div className="space-y-6">
-      <section className="card space-y-4">
-        <div className="flex flex-wrap items-center justify-between gap-3">
+      <div className="space-y-4">
+        <Link href={`${base}/payruns`} className="text-sm text-slate-500 hover:text-slate-800">← {t.back}</Link>
+        <div className="flex flex-wrap items-start justify-between gap-4">
           <div>
-            <h2 className="text-xl font-semibold">{t.payDate}: {date(lang, run.payDate)}</h2>
-            <p className="text-sm text-slate-600">{t.period}: {date(lang, run.periodStart)} – {date(lang, run.periodEnd)}</p>
+            <div className="flex items-center gap-3">
+              <h1 className="page-title">{t.payDate}: {date(lang, run.payDate)}</h1>
+              <StatusBadge status={run.status} label={t.status[run.status]} />
+            </div>
+            <p className="mt-1 text-sm text-slate-500">{t.period}: {date(lang, run.periodStart)} – {date(lang, run.periodEnd)} · {fmt(t.employeesN, { n: String(run.stubs.length) })}</p>
           </div>
-          <StatusBadge status={run.status} label={t.status[run.status]} />
+          <Stepper steps={t.steps} current={stepIndex} failed={run.status === "FUNDING_FAILED"} />
         </div>
-        <dl className="grid grid-cols-2 gap-4 text-sm md:grid-cols-4">
-          {([[t.gross, run.totalGross], [t.net, run.totalNet], [t.remittance, run.totalRemittance], [t.funding, run.totalFunding]] as const).map(([label, v]) => (
-            <div key={label} className="rounded-md bg-slate-50 p-3"><dt className="text-slate-500">{label}</dt><dd className="text-lg font-semibold">{money(lang, v)}</dd></div>
-          ))}
-        </dl>
+      </div>
 
-        {run.status === "DRAFT" && (
-          <div className="space-y-3 border-t pt-4">
-            <p className="text-sm text-slate-600">{t.draftHelp}</p>
-            {!isReadyForPayroll(company) && <p className="text-sm text-amber-800">{t.needSetup} <Link href={`${base}/settings`} className="underline">{dict.company.nav.settings}</Link></p>}
-            <div className="flex flex-wrap gap-3">
+      <div className="grid gap-6 lg:grid-cols-3">
+        <section className="card space-y-4 lg:col-span-2">
+          <h2 className="font-medium">{t.whereMoney}</h2>
+          <div className="grid gap-4 sm:grid-cols-3">
+            <div className="rounded-lg bg-emerald-50 p-4"><p className="text-sm text-emerald-900">{t.toEmployees}</p><p className="mt-1 text-2xl font-semibold tabular-nums text-emerald-900">{money(lang, run.totalNet)}</p></div>
+            <div className="rounded-lg bg-slate-50 p-4"><p className="text-sm text-slate-600">{t.toCra}</p><p className="mt-1 text-2xl font-semibold tabular-nums">{money(lang, run.totalRemittance)}</p></div>
+            <div className="rounded-lg border-2 border-slate-200 p-4"><p className="text-sm text-slate-600">{t.totalWithdrawn}</p><p className="mt-1 text-2xl font-semibold tabular-nums">{money(lang, run.totalFunding)}</p></div>
+          </div>
+          <p className="text-xs text-slate-500">{t.gross} {money(lang, run.totalGross)} · {dict.company.stub.employerContrib} {money(lang, Number(run.totalEmployerCost) - Number(run.totalGross))}</p>
+        </section>
+
+        <section className="card space-y-4">
+          {run.status === "DRAFT" && (
+            <>
+              <h2 className="font-medium">{t.steps[2]}</h2>
+              <p className="text-sm text-slate-600">{t.reviewHelp}</p>
+              {!isReadyForPayroll(company) && <p className="rounded-md bg-amber-50 p-3 text-sm text-amber-900">{t.needSetup} <Link href={`${base}/settings`} className="underline">{dict.company.nav.settings}</Link></p>}
               {can(membership.role, "approve") && isReadyForPayroll(company) && (
-                <ActionForm action={approveRun} submitLabel={t.approve} pendingLabel={t.approving} confirm={t.approveConfirm}>{hidden}</ActionForm>
+                <ActionForm
+                  action={approveRun} submitLabel={t.approve} pendingLabel={t.approving} submitClassName="btn-primary w-full py-3"
+                  icon={<CheckIcon className="h-4 w-4" />}
+                  confirm={{
+                    title: t.approveTitle, confirmLabel: t.approve, cancelLabel: t.cancel,
+                    body: (
+                      <ul className="space-y-2">
+                        <li>• {fmt(t.approveDebit, { amount: money(lang, run.totalFunding), last4: company.bankAccountLast4 ?? "" })}</li>
+                        <li>• {fmt(t.approvePay, { n: String(run.stubs.length), date: date(lang, run.payDate) })}</li>
+                        <li>• {fmt(t.approveCra, { amount: money(lang, run.totalRemittance), date: date(lang, craDue) })}</li>
+                      </ul>
+                    ),
+                  }}
+                >{hidden}</ActionForm>
               )}
               {can(membership.role, "manage") && (
-                <ActionForm action={deleteDraft} submitLabel={t.delete} pendingLabel={t.deleting} submitClassName="btn-secondary">{hidden}</ActionForm>
+                <ActionForm action={deleteDraft} submitLabel={t.delete} pendingLabel={t.deleting} submitClassName="btn-danger w-full">{hidden}</ActionForm>
               )}
+            </>
+          )}
+          {run.status !== "DRAFT" && (
+            <>
+              <h2 className="font-medium">{t.timeline}</h2>
+              <ol className="space-y-4">
+                {timeline.map((s, i) => {
+                  const Icon = s.state === "done" ? CheckCircleIcon : s.state === "fail" ? XCircleIcon : ClockIcon;
+                  const color = s.state === "done" ? "text-emerald-600" : s.state === "fail" ? "text-red-600" : "text-slate-300";
+                  return (
+                    <li key={i} className="flex gap-3">
+                      <Icon className={`h-6 w-6 shrink-0 ${color}`} />
+                      <div className="text-sm">
+                        <p className={s.state === "wait" ? "text-slate-400" : "font-medium"}>{s.title}</p>
+                        {s.detail && <p className={s.state === "fail" ? "text-red-700" : "text-slate-500"}>{s.state === "wait" ? `${t.tlWaiting} · ${s.detail}` : s.detail}</p>}
+                      </div>
+                    </li>
+                  );
+                })}
+              </ol>
+            </>
+          )}
+          {run.status === "APPROVED" && can(membership.role, "approve") && (
+            <div className="rounded-lg border-2 border-dashed border-amber-300 bg-amber-50/60 p-4">
+              <p className="text-xs font-semibold uppercase tracking-wide text-amber-800">{t.demoControls}</p>
+              <p className="mt-1 text-sm text-amber-900">{t.fastForwardHelp}</p>
+              <ActionForm action={simulateBank} submitLabel={t.fastForward} pendingLabel={t.fastForwarding} submitClassName="btn-primary w-full" icon={<FastForwardIcon className="h-4 w-4" />}>{hidden}</ActionForm>
             </div>
-          </div>
-        )}
-        {run.status === "APPROVED" && can(membership.role, "approve") && (
-          <div className="border-t pt-4">
-            <p className="text-sm text-amber-800">{dict.company.common.demoTip}: {t.processHelp}</p>
-            <ActionForm action={simulateBank} submitLabel={t.process} pendingLabel={t.processing}>{hidden}</ActionForm>
-          </div>
-        )}
-        {run.status === "FUNDING_FAILED" && <p className="border-t pt-4 text-sm text-red-700">{t.failedHelp}</p>}
-      </section>
+          )}
+        </section>
+      </div>
 
-      <section className="card overflow-x-auto">
+      {returned.length > 0 && (
+        <p className="flex items-start gap-2 rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900"><AlertIcon className="h-5 w-5 shrink-0" />{t.returnedHelp}</p>
+      )}
+
+      <section className="card overflow-x-auto p-0">
         <table className="w-full text-sm">
-          <thead className="text-left text-slate-500">
-            <tr><th className="py-2">{t.employee}</th><th className="text-right">{t.gross}</th><th className="text-right">{t.cpp}</th><th className="text-right">{t.cpp2}</th><th className="text-right">{t.ei}</th><th className="text-right">{t.fedTax}</th><th className="text-right">{t.onTax}</th><th className="text-right">{t.net}</th><th /></tr>
+          <thead className="border-b bg-slate-50">
+            <tr><th className="th">{t.employee}</th><th className="th text-right">{t.gross}</th><th className="th text-right">{t.cpp}</th><th className="th text-right">{t.ei}</th><th className="th text-right">{t.fedTax}</th><th className="th text-right">{t.onTax}</th><th className="th text-right">{t.net}</th><th className="th" /></tr>
           </thead>
           <tbody className="divide-y">
-            {run.stubs.map((s) => (
-              <tr key={s.id}>
-                <td className="py-2 font-medium">{s.employeeName}{Number(s.bonus) > 0 && <span className="ml-2 text-xs text-slate-500">+{t.bonus} {money(lang, s.bonus)}</span>}</td>
-                <td className="text-right">{money(lang, s.gross)}</td>
-                <td className="text-right">{money(lang, s.cpp)}</td>
-                <td className="text-right">{money(lang, s.cpp2)}</td>
-                <td className="text-right">{money(lang, s.ei)}</td>
-                <td className="text-right">{money(lang, s.federalTax)}</td>
-                <td className="text-right">{money(lang, s.provincialTax)}</td>
-                <td className="text-right font-semibold">{money(lang, s.net)}</td>
-                <td className="pl-3 text-right"><Link className="text-emerald-800 hover:underline" href={`${base}/payruns/${run.id}/stubs/${s.id}`}>{t.stub}</Link></td>
-              </tr>
-            ))}
+            {run.stubs.map((s) => {
+              const back = returned.some((m) => m.payStubId === s.id);
+              return (
+                <tr key={s.id} className="hover:bg-slate-50">
+                  <td className="td font-medium">
+                    {s.employeeName}
+                    {Number(s.bonus) > 0 && <span className="ml-2 rounded bg-emerald-50 px-1.5 py-0.5 text-xs font-normal text-emerald-800">+{t.bonus} {money(lang, s.bonus)}</span>}
+                    {back && <span className="ml-2 rounded bg-red-50 px-1.5 py-0.5 text-xs font-normal text-red-700">{t.mstatus.RETURNED}</span>}
+                  </td>
+                  <td className="td text-right">{money(lang, s.gross)}</td>
+                  <td className="td text-right">{money(lang, Number(s.cpp) + Number(s.cpp2))}</td>
+                  <td className="td text-right">{money(lang, s.ei)}</td>
+                  <td className="td text-right">{money(lang, s.federalTax)}</td>
+                  <td className="td text-right">{money(lang, s.provincialTax)}</td>
+                  <td className="td text-right font-semibold">{money(lang, s.net)}</td>
+                  <td className="td text-right"><Link className="text-emerald-700 hover:underline" href={`${base}/payruns/${run.id}/stubs/${s.id}`}>{t.stub}</Link></td>
+                </tr>
+              );
+            })}
           </tbody>
+          <tfoot className="border-t-2 bg-slate-50 font-semibold">
+            <tr>
+              <td className="td">{dict.company.common.total}</td>
+              <td className="td text-right">{money(lang, sum("gross"))}</td>
+              <td className="td text-right">{money(lang, sum("cpp") + sum("cpp2"))}</td>
+              <td className="td text-right">{money(lang, sum("ei"))}</td>
+              <td className="td text-right">{money(lang, sum("federalTax"))}</td>
+              <td className="td text-right">{money(lang, sum("provincialTax"))}</td>
+              <td className="td text-right">{money(lang, sum("net"))}</td>
+              <td />
+            </tr>
+          </tfoot>
         </table>
       </section>
 
       {run.movements.length > 0 && (
-        <section className="card space-y-3">
-          <h3 className="font-medium">{t.moneyTitle}</h3>
-          <ul className="divide-y text-sm">
+        <details className="card">
+          <summary className="cursor-pointer font-medium">{t.details}</summary>
+          <ul className="mt-3 divide-y text-sm">
             {run.movements.map((m) => {
               const stub = m.payStubId ? run.stubs.find((s) => s.id === m.payStubId) : null;
               return (
-                <li key={m.id} className="flex justify-between py-2">
+                <li key={m.id} className="flex justify-between gap-3 py-2">
                   <span>{t.kind[m.kind]}{stub ? `: ${stub.employeeName} (••••${stub.bankLast4})` : ""}</span>
                   <span className={m.status === "RETURNED" || m.status === "FAILED" ? "text-red-700" : "text-slate-700"}>
                     {money(lang, m.amount)} · {t.mstatus[m.status]}{m.returnReason ? ` (${m.returnReason})` : ""}
@@ -105,11 +192,7 @@ async function PayRun({ params }: { params: Props["params"] }) {
               );
             })}
           </ul>
-          {returned.length > 0 && <p className="text-sm text-amber-800">{t.returnedHelp}</p>}
-          {run.remittances.map((r) => (
-            <p key={r.id} className="text-sm">{t.remittanceDue} {date(lang, r.dueDate)}: <strong>{money(lang, r.amount)}</strong> ({dict.company.reports.rstatus[r.status]})</p>
-          ))}
-        </section>
+        </details>
       )}
     </div>
   );

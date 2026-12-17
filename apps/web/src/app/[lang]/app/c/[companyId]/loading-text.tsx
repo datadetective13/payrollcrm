@@ -1,3 +1,5 @@
+import { PageSkeleton } from "@/components/skeleton";
+
 export function Loading() {
-  return <p className="text-slate-500">…</p>;
+  return <PageSkeleton />;
 }

@@ -1,9 +1,13 @@
+import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { getPayStub } from "@payroll/service";
+import { Logo } from "@/components/brand";
+import { LockIcon } from "@/components/icons";
 import { companyContext } from "@/lib/company";
+import { explainStub } from "@/lib/explain";
 import { date, money } from "@/lib/format";
-import { getDictionary } from "../../../../../../../dictionaries";
+import { fmt, getDictionary } from "../../../../../../../dictionaries";
 import { Loading } from "../../../../loading-text";
 import { PrintButton } from "./print-button";
 
@@ -14,7 +18,7 @@ export default function StubPage({ params }: Props) {
 }
 
 async function Stub({ params }: { params: Props["params"] }) {
-  const { lang, companyId, stubId } = await params;
+  const { lang, companyId, runId, stubId } = await params;
   const dict = await getDictionary();
   const t = dict.company.stub;
   const p = dict.company.payRuns;
@@ -22,71 +26,103 @@ async function Stub({ params }: { params: Props["params"] }) {
   const data = await getPayStub(ctx, stubId);
   if (!data) notFound();
   const { stub, ytd } = data;
-  const row = (label: string, current: unknown, total?: unknown, strong = false) => (
-    <tr className={strong ? "font-semibold" : ""}>
-      <td className="py-1">{label}</td>
-      <td className="text-right">{money(lang, current as string)}</td>
-      <td className="text-right text-slate-600">{total === undefined ? "" : money(lang, total as string)}</td>
-    </tr>
-  );
-  const factors = Object.entries(stub.factors as Record<string, string>);
+  const $ = (v: unknown) => money(lang, v as string);
+  const factors = stub.factors as Record<string, string>;
+  const pct = (v: number) => new Intl.NumberFormat(lang === "fr" ? "fr-CA" : "en-CA", { style: "percent", maximumFractionDigits: 2 }).format(v);
+  const lines = explainStub(factors, {
+    payDate: stub.payRun.payDate, federalTax: stub.federalTax.toString(), provincialTax: stub.provincialTax.toString(),
+    cpp: stub.cpp.toString(), cpp2: stub.cpp2.toString(), ei: stub.ei.toString(), employerCpp: stub.employerCpp.toString(), employerEi: stub.employerEi.toString(),
+  }, t, (v) => money(lang, v), pct);
+
+  const deductions = Number(stub.cpp) + Number(stub.cpp2) + Number(stub.ei) + Number(stub.federalTax) + Number(stub.provincialTax);
+  const ytdDeductions = ["cpp", "cpp2", "ei", "federalTax", "provincialTax"].reduce((a, k) => a + Number((ytd as Record<string, unknown>)[k] ?? 0), 0);
 
   return (
-    <article className="card mx-auto max-w-3xl space-y-6 print:border-0 print:shadow-none">
-      <header className="flex items-start justify-between">
-        <div>
-          <h2 className="text-xl font-semibold">{t.title}</h2>
-          <p className="text-sm text-slate-600">{t.employer}: {company.legalName}</p>
-          <p className="text-sm text-slate-600">{t.employee}: {stub.employeeName} · {dict.company.employees.sin} •••-••{stub.employee.sinLast4.slice(0, 1)}-{stub.employee.sinLast4.slice(1)}</p>
-        </div>
-        <div className="text-right text-sm">
-          <p>{t.payDate}: <strong>{date(lang, stub.payRun.payDate)}</strong></p>
-          <p className="text-slate-600">{t.period}: {date(lang, stub.payRun.periodStart)} – {date(lang, stub.payRun.periodEnd)}</p>
-          <PrintButton label={t.print} />
-        </div>
-      </header>
-
-      <table className="w-full text-sm">
-        <thead className="border-b text-left text-slate-500"><tr><th className="py-1">{t.earnings}</th><th className="text-right">{t.thisPay}</th><th className="text-right">{t.ytd}</th></tr></thead>
-        <tbody>
-          {row(stub.hours ? `${t.regular} (${stub.hours.toString()} h)` : t.regular, stub.regularPay)}
-          {Number(stub.bonus) > 0 && row(t.bonus, stub.bonus)}
-          {row(p.gross, stub.gross, ytd.gross, true)}
-        </tbody>
-      </table>
-
-      <table className="w-full text-sm">
-        <thead className="border-b text-left text-slate-500"><tr><th className="py-1">{t.deductions}</th><th className="text-right">{t.thisPay}</th><th className="text-right">{t.ytd}</th></tr></thead>
-        <tbody>
-          {row(p.cpp, stub.cpp, ytd.cpp)}
-          {Number(stub.cpp2) > 0 || Number(ytd.cpp2 ?? 0) > 0 ? row(p.cpp2, stub.cpp2, ytd.cpp2) : null}
-          {row(p.ei, stub.ei, ytd.ei)}
-          {row(p.fedTax, stub.federalTax, ytd.federalTax)}
-          {row(p.onTax, stub.provincialTax, ytd.provincialTax)}
-        </tbody>
-      </table>
-
-      <div className="flex items-center justify-between rounded-md bg-emerald-50 p-4">
-        <div>
-          <p className="text-sm text-emerald-900">{t.netPay}</p>
-          <p className="text-xs text-emerald-800">{t.deposited} {stub.bankLast4}</p>
-        </div>
-        <p className="text-2xl font-bold text-emerald-900">{money(lang, stub.net)}</p>
+    <div className="mx-auto max-w-3xl space-y-4">
+      <div className="flex items-center justify-between no-print">
+        <Link href={`/${lang}/app/c/${companyId}/payruns/${runId}`} className="text-sm text-slate-500 hover:text-slate-800">← {p.payDate}: {date(lang, stub.payRun.payDate)}</Link>
+        <PrintButton label={t.print} />
       </div>
 
-      <p className="text-sm text-slate-600">
-        {t.employerContrib}: {p.cpp} {money(lang, stub.employerCpp)}{Number(stub.employerCpp2) > 0 ? ` · ${p.cpp2} ${money(lang, stub.employerCpp2)}` : ""} · {p.ei} {money(lang, stub.employerEi)}
-      </p>
+      <article className="card space-y-6 p-8 print:border-0 print:p-0 print:shadow-none">
+        <header className="flex flex-wrap items-start justify-between gap-4 border-b pb-6">
+          <div className="space-y-1">
+            <Logo name={dict.meta.title} className="text-sm text-slate-500" />
+            <h1 className="pt-2 text-xl font-semibold">{t.title}</h1>
+            <p className="text-sm text-slate-600">{company.legalName}</p>
+          </div>
+          <dl className="grid grid-cols-[auto_auto] gap-x-4 gap-y-1 text-sm">
+            <dt className="text-slate-500">{t.employee}</dt><dd className="font-medium">{stub.employeeName}</dd>
+            <dt className="text-slate-500">{dict.company.employees.sin}</dt><dd className="font-mono">•••-••{stub.employee.sinLast4.slice(0, 1)}-{stub.employee.sinLast4.slice(1)}</dd>
+            <dt className="text-slate-500">{t.payDate}</dt><dd className="font-medium">{date(lang, stub.payRun.payDate)}</dd>
+            <dt className="text-slate-500">{t.period}</dt><dd>{date(lang, stub.payRun.periodStart)} – {date(lang, stub.payRun.periodEnd)}</dd>
+          </dl>
+        </header>
 
-      <details className="text-sm print:hidden">
-        <summary className="cursor-pointer font-medium">{t.explain}</summary>
-        <p className="mt-2 text-xs text-slate-500">{t.explainHelp}</p>
-        <dl className="mt-2 grid grid-cols-2 gap-x-6 gap-y-1 font-mono text-xs md:grid-cols-3">
-          {factors.map(([k, v]) => (
-            <div key={k} className="flex justify-between gap-2"><dt className="text-slate-500">{k}</dt><dd>{/^-?\d+\.\d{3,}$/.test(v) ? Number(v).toFixed(4) : v}</dd></div>
-          ))}
-        </dl>
-      </details>
-    </article>
+        <div className="grid gap-8 md:grid-cols-2">
+          <table className="w-full text-sm">
+            <thead className="text-left text-xs uppercase tracking-wide text-slate-500"><tr><th className="pb-2 font-medium">{t.earnings}</th><th className="pb-2 text-right font-medium">{t.thisPay}</th><th className="pb-2 text-right font-medium">{t.ytd}</th></tr></thead>
+            <tbody>
+              <Row lang={lang} label={stub.hours ? `${t.regular} (${stub.hours.toString()} h)` : t.regular} cur={stub.regularPay} />
+              {Number(stub.bonus) > 0 && <Row lang={lang} label={t.bonus} cur={stub.bonus} />}
+              <Row lang={lang} label={p.gross} cur={stub.gross} total={ytd.gross} strong />
+            </tbody>
+          </table>
+          <table className="w-full text-sm">
+            <thead className="text-left text-xs uppercase tracking-wide text-slate-500"><tr><th className="pb-2 font-medium">{t.deductions}</th><th className="pb-2 text-right font-medium">{t.thisPay}</th><th className="pb-2 text-right font-medium">{t.ytd}</th></tr></thead>
+            <tbody>
+              <Row lang={lang} label={p.cpp} cur={stub.cpp} total={ytd.cpp} />
+              {(Number(stub.cpp2) > 0 || Number(ytd.cpp2 ?? 0) > 0) && <Row lang={lang} label={p.cpp2} cur={stub.cpp2} total={ytd.cpp2} />}
+              <Row lang={lang} label={p.ei} cur={stub.ei} total={ytd.ei} />
+              <Row lang={lang} label={p.fedTax} cur={stub.federalTax} total={ytd.federalTax} />
+              <Row lang={lang} label={p.onTax} cur={stub.provincialTax} total={ytd.provincialTax} />
+              <Row lang={lang} label={dict.company.common.total} cur={deductions} total={ytdDeductions} strong />
+            </tbody>
+          </table>
+        </div>
+
+        <div className="flex flex-wrap items-center justify-between gap-4 rounded-xl bg-emerald-700 p-5 text-white">
+          <div>
+            <p className="text-sm text-emerald-100">{t.netPay}</p>
+            <p className="text-xs text-emerald-200">{t.deposited} {stub.bankLast4}</p>
+          </div>
+          <div className="text-right">
+            <p className="text-3xl font-bold tabular-nums">{$(stub.net)}</p>
+            <p className="text-xs text-emerald-200">{t.ytd}: {$(ytd.net)}</p>
+          </div>
+        </div>
+
+        <p className="text-sm text-slate-600">
+          {t.employerContrib}: {p.cpp} {$(stub.employerCpp)}{Number(stub.employerCpp2) > 0 ? ` · ${p.cpp2} ${$(stub.employerCpp2)}` : ""} · {p.ei} {$(stub.employerEi)}
+        </p>
+
+        <section className="space-y-3 rounded-xl border border-slate-200 bg-slate-50 p-5 no-print">
+          <h2 className="font-semibold">{t.explain}</h2>
+          <p className="text-xs text-slate-500">{fmt(t.plainHelp, { year: String(stub.payRun.taxYear) })}</p>
+          <ol className="list-decimal space-y-2 pl-5 text-sm text-slate-700 marker:text-slate-400">
+            {lines.map((l) => <li key={l}>{l}</li>)}
+          </ol>
+          <details className="pt-2 text-sm">
+            <summary className="cursor-pointer text-slate-500 hover:text-slate-800">{t.accountant}</summary>
+            <dl className="mt-3 grid grid-cols-2 gap-x-6 gap-y-1 font-mono text-xs md:grid-cols-3">
+              {Object.entries(factors).map(([k, v]) => (
+                <div key={k} className="flex justify-between gap-2"><dt className="text-slate-500">{k}</dt><dd>{/^-?\d+\.\d{3,}$/.test(v) ? Number(v).toFixed(4) : v}</dd></div>
+              ))}
+            </dl>
+          </details>
+        </section>
+        <p className="flex items-center gap-1.5 text-xs text-slate-400"><LockIcon className="h-3.5 w-3.5" />{t.secure}</p>
+      </article>
+    </div>
+  );
+}
+
+function Row({ lang, label, cur, total, strong }: { lang: string; label: string; cur: unknown; total?: unknown; strong?: boolean }) {
+  return (
+    <tr className={strong ? "border-t font-semibold" : ""}>
+      <td className="py-1.5">{label}</td>
+      <td className="py-1.5 text-right">{money(lang, cur as string)}</td>
+      <td className="py-1.5 text-right text-slate-500">{total === undefined ? "" : money(lang, total as string)}</td>
+    </tr>
   );
 }

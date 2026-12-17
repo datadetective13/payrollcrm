@@ -29,7 +29,7 @@ export async function saveSettings(_: ActionState, f: FormData): Promise<ActionS
   } catch (e) {
     return toActionError(e);
   }
-  redirect(base(f));
+  redirect(`${base(f)}?done=settings`);
 }
 
 export async function addEmployee(_: ActionState, f: FormData): Promise<ActionState> {
@@ -42,7 +42,7 @@ export async function addEmployee(_: ActionState, f: FormData): Promise<ActionSt
   } catch (e) {
     return toActionError(e);
   }
-  redirect(`${base(f)}/employees`);
+  redirect(`${base(f)}/employees?done=employee`);
 }
 
 // Fictional people with valid-format SINs, for demos only.
@@ -61,7 +61,7 @@ export async function addSampleEmployees(_: ActionState, f: FormData): Promise<A
     return toActionError(e);
   }
   revalidatePath(base(f));
-  redirect(`${base(f)}/employees`);
+  redirect(`${base(f)}/employees?done=samples`);
 }
 
 export async function calculatePayRun(_: ActionState, f: FormData): Promise<ActionState> {
@@ -79,7 +79,7 @@ export async function calculatePayRun(_: ActionState, f: FormData): Promise<Acti
   } catch (e) {
     return toActionError(e);
   }
-  redirect(`${base(f)}/payruns/${runId}`);
+  redirect(`${base(f)}/payruns/${runId}?done=calculated`);
 }
 
 export async function approveRun(_: ActionState, f: FormData): Promise<ActionState> {
@@ -89,19 +89,19 @@ export async function approveRun(_: ActionState, f: FormData): Promise<ActionSta
   } catch (e) {
     return toActionError(e);
   }
-  revalidatePath(`${base(f)}/payruns/${str(f, "runId")}`);
-  return { ok: true };
+  redirect(`${base(f)}/payruns/${str(f, "runId")}?done=approved`);
 }
 
 export async function simulateBank(_: ActionState, f: FormData): Promise<ActionState> {
   const { ctx } = await companyContext(langOf(f), str(f, "companyId"), ROLES.approve);
+  let result: Awaited<ReturnType<typeof processFunding>>;
   try {
-    await processFunding(ctx, getPaymentsProvider(), str(f, "runId"));
+    result = await processFunding(ctx, getPaymentsProvider(), str(f, "runId"));
   } catch (e) {
     return toActionError(e);
   }
-  revalidatePath(`${base(f)}/payruns/${str(f, "runId")}`);
-  return { ok: true };
+  const done = result.status === "PAID" ? "paid" : result.status === "FUNDING_FAILED" ? "bounced" : "approved";
+  redirect(`${base(f)}/payruns/${str(f, "runId")}?done=${done}`);
 }
 
 export async function deleteDraft(_: ActionState, f: FormData): Promise<ActionState> {
@@ -111,5 +111,5 @@ export async function deleteDraft(_: ActionState, f: FormData): Promise<ActionSt
   } catch (e) {
     return toActionError(e);
   }
-  redirect(`${base(f)}/payruns`);
+  redirect(`${base(f)}/payruns?done=deleted`);
 }

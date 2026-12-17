@@ -2,11 +2,12 @@
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { getDb, recordAudit, type Province } from "@payroll/db";
+import type { ActionState } from "@/lib/action-result";
 import { getAuth } from "@/lib/auth";
 
 const SUPPORTED_PROVINCES = new Set(["AB", "BC", "MB", "NB", "NL", "NS", "NT", "NU", "ON", "PE", "SK", "YT"]);
 
-export async function createCompany(formData: FormData) {
+export async function createCompany(_: ActionState, formData: FormData): Promise<ActionState> {
   const lang = formData.get("lang") === "fr" ? "fr" : "en";
   const h = await headers();
   // Server actions are public endpoints: re-check the session here, never trust the page.
@@ -16,8 +17,11 @@ export async function createCompany(formData: FormData) {
 
   const legalName = String(formData.get("legalName") ?? "").trim();
   const province = String(formData.get("province") ?? "");
-  if (!legalName || legalName.length > 200) throw new Error("Invalid legal name");
-  if (!SUPPORTED_PROVINCES.has(province)) throw new Error("Province not supported yet");
+  if (!legalName || legalName.length > 200) return { error: lang === "fr" ? "Entrez le nom légal de l'entreprise." : "Enter the business's legal name." };
+  if (province === "QC") {
+    return { error: lang === "fr" ? "La paie au Québec arrive bientôt. Pour l'instant, choisissez une autre province." : "Quebec payroll is coming soon. For now, choose another province." };
+  }
+  if (!SUPPORTED_PROVINCES.has(province)) return { error: lang === "fr" ? "Choisissez une province." : "Choose a province." };
 
   const db = getDb();
   const companyId = await db.$transaction(async (tx) => {

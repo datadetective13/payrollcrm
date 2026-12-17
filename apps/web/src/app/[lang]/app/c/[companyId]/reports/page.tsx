@@ -24,11 +24,11 @@ async function Reports({ params, searchParams }: { params: Props["params"]; sear
 
   return (
     <div className="space-y-6">
-      <form className="flex items-end gap-2">
+      <div className="flex flex-wrap items-end justify-between gap-4"><h1 className="page-title">{t.title}</h1><form className="flex items-end gap-2">
         <div><label className="label" htmlFor="year">{t.year}</label>
           <select id="year" name="year" defaultValue={year} className="field">{[2026, 2027].map((y) => <option key={y}>{y}</option>)}</select></div>
         <button className="btn-secondary">{dict.company.common.view}</button>
-      </form>
+      </form></div>
 
       <section className="card space-y-3 overflow-x-auto">
         <h2 className="text-lg font-semibold">{t.register} {year}</h2>

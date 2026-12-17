@@ -44,6 +44,10 @@ Leave ~15 seconds between them: sign-in endpoints are rate-limited.
 
 ## Demo walkthrough (Ontario)
 
+For a client presentation, follow [DEMO.md](DEMO.md): **Create demo company** on the companies page gives a bakery with 6 months of history.
+
+To walk through it from scratch:
+
 1. Sign up, set up 2FA, create a company (Ontario).
 2. **Payroll settings:** CRA account like `123456789RP0001`, any bank numbers, accept the PAD agreement.
 3. **Employees → Add sample employees** (or add your own; SINs are checked).

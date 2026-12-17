@@ -1,4 +1,5 @@
 import { Suspense } from "react";
+import { ActionForm } from "@/components/action-form";
 import { getCurrentUser } from "@/lib/session";
 import { getDictionary, getLocale } from "../../dictionaries";
 import { createCompany } from "./actions";
@@ -20,7 +21,7 @@ async function Onboarding() {
   const dict = await getDictionary();
   await getCurrentUser(lang);
   return (
-    <form action={createCompany} className="card mx-auto max-w-lg space-y-4">
+    <ActionForm action={createCompany} submitLabel={dict.onboarding.create} pendingLabel={dict.auth.working} className="card mx-auto max-w-lg space-y-4">
       <h1 className="text-2xl font-semibold">{dict.onboarding.title}</h1>
       <input type="hidden" name="lang" value={lang} />
       <div>
@@ -37,7 +38,6 @@ async function Onboarding() {
           ))}
         </select>
       </div>
-      <button className="btn-primary">{dict.onboarding.create}</button>
-    </form>
+    </ActionForm>
   );
 }

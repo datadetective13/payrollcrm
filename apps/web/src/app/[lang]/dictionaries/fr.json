@@ -9,12 +9,20 @@
     "signOut": "Déconnexion",
     "switchLang": "English",
     "dashboard": "Tableau de bord",
-    "security": "Sécurité"
+    "security": "Sécurité",
+    "account": "Compte"
   },
   "home": {
     "headline": "La paie pour les petites entreprises canadiennes",
     "sub": "Approuvez votre paie. Nous payons votre équipe, versons les retenues à l'ARC et gérons les T4 et les RE.",
-    "cta": "Commencer l'essai gratuit"
+    "cta": "Commencer l'essai gratuit",
+    "eyebrow": "La paie pour les petites entreprises de l'Ontario",
+    "f1Title": "La paie en quelques minutes",
+    "f1Text": "Vérifiez les heures, approuvez, c'est fait. RPC, AE et impôt calculés au cent près selon les formules de l'ARC.",
+    "f2Title": "Nous nous occupons de l'argent",
+    "f2Text": "Nous prélevons un seul montant de votre compte, payons votre équipe par dépôt direct et versons à l'ARC sa part à temps.",
+    "f3Title": "Talons de paie en français et en anglais",
+    "f3Text": "Chaque employé reçoit un talon clair avec les cumuls annuels et une explication en langage simple."
   },
   "auth": {
     "name": "Nom complet",
@@ -49,7 +57,8 @@
     "legalName": "Dénomination sociale",
     "province": "Province des activités principales",
     "create": "Créer l'entreprise",
-    "quebecNote": "La paie au Québec arrive bientôt."
+    "quebecNote": "La paie au Québec arrive bientôt.",
+    "quebecError": "La paie au Québec arrive bientôt. Pour l'instant, choisissez une autre province."
   },
   "dashboard": {
     "welcome": "Bienvenue, {name}",
@@ -63,8 +72,13 @@
       "SUSPENDED": "Suspendue",
       "CHURNED": "Fermée"
     },
-    "next": "Prochaine étape : employés et première paie (phase 2).",
-    "open": "Ouvrir"
+    "open": "Ouvrir",
+    "demoTitle": "Essayer avec une entreprise de démonstration",
+    "demoText": "Crée la Boulangerie Maple Street : 8 employés et 6 mois d'historique de paie, dont un paiement refusé et un dépôt retourné, pour que chaque écran contienne des données réalistes.",
+    "demoButton": "Créer l'entreprise de démonstration",
+    "demoWorking": "Création… environ 10 secondes",
+    "empty": "Vous n'avez pas encore d'entreprise.",
+    "companyCount": "entreprises"
   },
   "provinces": {
     "AB": "Alberta",
@@ -111,7 +125,38 @@
       "sampleTitle": "Essayez avec des employés fictifs",
       "sampleHelp": "Ajoute quatre employés fictifs en Ontario (salariés et horaires) pour voir une paie du début à la fin.",
       "sampleButton": "Ajouter des employés fictifs",
-      "sampleAdded": "Employés fictifs ajoutés."
+      "sampleAdded": "Employés fictifs ajoutés.",
+      "nextPayday": "Prochain jour de paie",
+      "runNow": "Faire la paie",
+      "lastPayroll": "Dernière paie",
+      "employeesTile": "Employés actifs",
+      "craOwed": "Dû à l'ARC",
+      "dueBy": "Échéance : {date}",
+      "ytdCost": "Coût de la paie cette année",
+      "costChart": "Coût de la paie par mois",
+      "asTable": "Voir en tableau",
+      "asChart": "Voir en graphique",
+      "month": "Mois",
+      "cost": "Coût total",
+      "netPay": "Paie nette",
+      "toCra": "À l'ARC",
+      "attention": "À traiter",
+      "allGood": "Tout va bien. Rien à traiter.",
+      "returned": "Le dépôt de {amount} pour {name} a été retourné : {reason}.",
+      "returnedAction": "Nouvelles coordonnées bancaires reçues; il sera renvoyé avec la prochaine paie.",
+      "bounced": "La paie du {date} a été refusée : provision insuffisante.",
+      "bouncedResolved": "Réglé : relancée et payée le jour même.",
+      "draftWaiting": "La paie du {date} attend votre approbation.",
+      "approvedWaiting": "La paie du {date} attend la banque.",
+      "upcoming": "À venir",
+      "payday": "Jour de paie",
+      "craPayment": "Versement à l'ARC pour {month}",
+      "inDays": "dans {n} jours",
+      "today": "aujourd'hui",
+      "tomorrow": "demain",
+      "viewAll": "Tout voir",
+      "employeesN": "{n} employés",
+      "paidOn": "payée le {date}"
     },
     "settings": {
       "title": "Paramètres de paie",
@@ -166,7 +211,9 @@
       "td1Ontario": "Montant total de la demande de l'Ontario (TD1ON)",
       "additionalTax": "Impôt supplémentaire par paie (facultatif)",
       "create": "Enregistrer l'employé",
-      "demo": "Les numéros de compte se terminant par 9999 simulent un dépôt retourné."
+      "demo": "Les numéros de compte se terminant par 9999 simulent un dépôt retourné.",
+      "count": "{n} employés actifs",
+      "salaried": "Salarié"
     },
     "payRuns": {
       "title": "Paies",
@@ -204,7 +251,7 @@
       "tax": "Impôt",
       "fedTax": "Impôt fédéral",
       "onTax": "Impôt de l'Ontario",
-      "approve": "Approuver et financer",
+      "approve": "Approuver la paie",
       "approveConfirm": "Approuver cette paie? Votre compte bancaire sera débité.",
       "approving": "Approbation…",
       "delete": "Supprimer le brouillon",
@@ -228,7 +275,40 @@
       "failedHelp": "La banque a refusé le débit; personne n'a été payé. Corrigez le compte bancaire et refaites la paie.",
       "stub": "Talon de paie",
       "draftHelp": "Vérifiez les montants. Rien n'a encore été payé.",
-      "returnedHelp": "Pour les dépôts retournés, il faut corriger les coordonnées bancaires puis renvoyer le paiement (bientôt)."
+      "returnedHelp": "Pour les dépôts retournés, il faut corriger les coordonnées bancaires puis renvoyer le paiement (bientôt).",
+      "steps": [
+        "Heures et paie",
+        "Vérification",
+        "Approbation",
+        "Payée"
+      ],
+      "newHelp": "Vérifiez les heures et ajoutez les primes. Rien n'est payé avant votre approbation.",
+      "approveTitle": "Approuver cette paie?",
+      "approveDebit": "Nous prélèverons {amount} de votre compte se terminant par {last4}.",
+      "approvePay": "{n} employés seront payés le {date}.",
+      "approveCra": "{amount} sera versé à l'ARC d'ici le {date}.",
+      "cancel": "Annuler",
+      "whereMoney": "Où va l'argent",
+      "toEmployees": "Paie nette aux employés",
+      "toCra": "Impôts et cotisations pour l'ARC",
+      "totalWithdrawn": "Prélevé de votre compte",
+      "demoControls": "Commandes de démonstration",
+      "fastForward": "Avancer au jour de paie",
+      "fastForwardHelp": "En réalité, la banque prend 1 à 2 jours ouvrables. Ceci avance le temps pour montrer ce qui se passe le jour de paie.",
+      "fastForwarding": "Avance rapide…",
+      "timeline": "Progression",
+      "tlApproved": "Approuvée",
+      "tlFunds": "Fonds reçus de votre banque",
+      "tlPaid": "Employés payés par dépôt direct",
+      "tlCra": "Versement à l'ARC prévu le {date}",
+      "tlBounced": "Votre banque a refusé le prélèvement (provision insuffisante)",
+      "tlWaiting": "En attente",
+      "details": "Détails des virements",
+      "back": "Toutes les paies",
+      "noRuns": "Aucune paie pour l'instant. Votre première paie prend quelques minutes.",
+      "employeesN": "{n} employés",
+      "payWith": "Payer {n} employés",
+      "reviewHelp": "Rien n'a encore été payé. Vérifiez les montants, puis approuvez."
     },
     "stub": {
       "title": "Relevé de paie",
@@ -247,7 +327,21 @@
       "employerContrib": "Cotisations de l'employeur",
       "explain": "Détail du calcul",
       "explainHelp": "Facteurs des formules de l'ARC (T4127, option 1) utilisés pour cette paie.",
-      "print": "Imprimer"
+      "print": "Imprimer",
+      "plainHelp": "En langage simple, selon les formules officielles de l'ARC pour {year}.",
+      "annual": "L'impôt est calculé comme si cette paie se répétait toute l'année : {pay} × {p} paies, moins la partie déductible du RPC, donne un revenu imposable de {annual} par an.",
+      "fed": "L'impôt fédéral sur {annual} est de {before}. Les crédits pour le montant personnel de base ({bpa}), le RPC, l'AE et le montant canadien pour emploi le ramènent à {year} par an, soit {perPay} par paie.",
+      "on": "L'impôt de l'Ontario sur {annual} est de {before}. Les crédits pour le montant personnel de base ({bpa}), le RPC et l'AE{extras} le ramènent à {year} par an, soit {perPay} par paie.",
+      "ohp": ", plus la contribution-santé de l'Ontario ({amount}),",
+      "surtax": ", plus la surtaxe de l'Ontario ({amount}),",
+      "reduction": ", moins la réduction d'impôt de l'Ontario ({amount}),",
+      "bonusLine": "La prime est imposée à part : nous calculons l'impôt de l'année avec et sans la prime et retenons la différence sur cette paie : {fed} au fédéral et {on} pour l'Ontario.",
+      "cppLine": "RPC : {rate} de la paie au-delà de l'exemption de {exempt} par paie = {amount}.",
+      "cpp2Line": "RPC2 (second plafond des gains) : {amount}.",
+      "eiLine": "AE : {rate} de la rémunération assurable = {amount}.",
+      "employerLine": "L'employeur verse aussi un RPC égal à celui de l'employé ({cpp}) et une AE de 1,4 fois ({ei}). Ce n'est pas retenu sur la paie.",
+      "accountant": "Vue comptable : facteurs des formules de l'ARC (T4127, option 1)",
+      "secure": "Le NAS et le compte bancaire sont masqués."
     },
     "reports": {
       "title": "Rapports",
@@ -265,5 +359,16 @@
         "PAID": "Payé"
       }
     }
+  },
+  "flash": {
+    "settings": "Paramètres de paie enregistrés.",
+    "employee": "Employé ajouté.",
+    "samples": "Employés exemples ajoutés.",
+    "calculated": "Paie calculée. Vérifiez les montants, puis approuvez.",
+    "approved": "Approuvée. Nous avons demandé les fonds à votre banque.",
+    "paid": "Jour de paie terminé : votre équipe est payée et le versement à l'ARC est prévu.",
+    "bounced": "Votre banque a refusé le prélèvement; personne n'a été payé.",
+    "deleted": "Brouillon supprimé.",
+    "demo": "Entreprise de démonstration prête. Faites le tour."
   }
 }
