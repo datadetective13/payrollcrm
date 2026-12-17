@@ -41,8 +41,10 @@ jobs:
       - run: npm run lint
       - run: npm test
       - run: npm run build
-      - name: End-to-end smoke test
+      - name: End-to-end tests
         run: |
           npm run start -w @payroll/web &
           npx --yes wait-on --timeout 60000 http://localhost:3000/en
+          npm run e2e:flow -w @payroll/web
+          sleep 15  # sign-in endpoints allow ~3 calls per 10 s per IP
           npm run e2e -w @payroll/web

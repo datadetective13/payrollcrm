@@ -1,0 +1,16 @@
+{
+  "name": "@payroll/service",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "exports": { ".": "./src/index.ts" },
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@payroll/db": "*",
+    "@payroll/payments": "*",
+    "@payroll/payroll-engine": "*"
+  }
+}

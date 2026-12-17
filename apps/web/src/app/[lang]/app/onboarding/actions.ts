@@ -20,7 +20,7 @@ export async function createCompany(formData: FormData) {
   if (!SUPPORTED_PROVINCES.has(province)) throw new Error("Province not supported yet");
 
   const db = getDb();
-  await db.$transaction(async (tx) => {
+  const companyId = await db.$transaction(async (tx) => {
     const company = await tx.company.create({
       data: { legalName, province: province as Province, locale: lang, stage: "SETUP" },
     });
@@ -34,6 +34,7 @@ export async function createCompany(formData: FormData) {
       entityId: company.id,
       changes: { after: { legalName, province } },
     });
+    return company.id;
   });
-  redirect(`/${lang}/app`);
+  redirect(`/${lang}/app/c/${companyId}/settings`);
 }

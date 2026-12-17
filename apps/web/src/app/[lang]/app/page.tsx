@@ -28,7 +28,7 @@ async function Dashboard() {
         <ul className="divide-y">
           {memberships.map((m) => (
             <li key={m.id} className="flex justify-between py-3 text-sm">
-              <span className="font-medium">{m.company.legalName}</span>
+              <Link href={`/${lang}/app/c/${m.company.id}`} className="font-medium text-emerald-800 hover:underline">{m.company.legalName}</Link>
               <span className="text-slate-600">
                 {dict.provinces[m.company.province]} · {dict.dashboard.stage[m.company.stage]} · {m.role}
               </span>

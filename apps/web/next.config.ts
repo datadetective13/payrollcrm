@@ -5,7 +5,7 @@ import type { NextConfig } from "next";
 const nextConfig: NextConfig = {
   cacheComponents: true,
   partialPrefetching: true,
-  transpilePackages: ["@payroll/db", "@payroll/payroll-engine", "@payroll/payments"],
+  transpilePackages: ["@payroll/db", "@payroll/payroll-engine", "@payroll/payments", "@payroll/service"],
   turbopack: {
     rules: {
       "*.css": {

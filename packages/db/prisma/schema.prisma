@@ -156,21 +156,40 @@ enum Province {
 }
 
 model Company {
-  id        String       @id @default(uuid(7))
-  legalName String
-  tradeName String?
+  id                String       @id @default(uuid(7))
+  legalName         String
+  tradeName         String?
   /// CRA business number, 9 digits
-  businessNumber String?
+  businessNumber    String?
   /// CRA payroll program account, e.g. 123456789RP0001
   craPayrollAccount String?
-  province   Province
-  stage      CompanyStage @default(TRIAL)
-  locale     Locale       @default(en)
-  createdAt  DateTime     @default(now())
-  updatedAt  DateTime     @updatedAt
+  province          Province
+  stage             CompanyStage @default(TRIAL)
+  locale            Locale       @default(en)
+  createdAt         DateTime     @default(now())
+  updatedAt         DateTime     @updatedAt
+
+  payFrequency PayFrequency @default(BIWEEKLY)
+
+  /// Company bank account for payroll debits (account number encrypted)
+  bankInstitution      String?
+  bankTransit          String?
+  bankAccountEncrypted String?
+  bankAccountLast4     String?
+  bankVerifiedAt       DateTime?
+  /// Pre-authorized debit agreement (Payments Canada Rule H1)
+  padSignedAt          DateTime?
+  padSignerName        String?
+  padSignerIp          String?
+  padVersion           String?
 
   memberships Membership[]
   auditEvents AuditEvent[]
+  employees   Employee[]
+  payRuns     PayRun[]
+  payStubs    PayStub[]
+  movements   MoneyMovement[]
+  remittances Remittance[]
 
   @@map("company")
 }
@@ -210,4 +229,197 @@ model AuditEvent {
   @@index([companyId, occurredAt])
   @@index([entityType, entityId])
   @@map("audit_event")
+}
+
+// ─────────────────────────────── Payroll ───────────────────────────────
+
+enum PayFrequency {
+  WEEKLY
+  BIWEEKLY
+  SEMIMONTHLY
+  MONTHLY
+}
+
+enum PayType {
+  SALARY
+  HOURLY
+}
+
+enum EmployeeStatus {
+  ACTIVE
+  TERMINATED
+}
+
+model Employee {
+  id           String         @id @default(uuid(7))
+  companyId    String
+  company      Company        @relation(fields: [companyId], references: [id], onDelete: Restrict)
+  firstName    String
+  lastName     String
+  email        String?
+  province     Province       @default(ON)
+  status       EmployeeStatus @default(ACTIVE)
+  startDate    DateTime       @db.Date
+  payType      PayType
+  /// Annual salary (SALARY) or hourly rate (HOURLY)
+  payRate      Decimal        @db.Decimal(14, 2)
+  /// Default hours per pay period for hourly employees
+  defaultHours Decimal?       @db.Decimal(8, 2)
+
+  sinEncrypted         String
+  sinLast4             String
+  bankInstitution      String
+  bankTransit          String
+  bankAccountEncrypted String
+  bankAccountLast4     String
+
+  /// TD1 total claim amounts; null = basic personal amount
+  td1FederalClaim Decimal? @db.Decimal(14, 2)
+  td1OntarioClaim Decimal? @db.Decimal(14, 2)
+  additionalTax   Decimal  @default(0) @db.Decimal(14, 2)
+  cppExempt       Boolean  @default(false)
+  eiExempt        Boolean  @default(false)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  payStubs PayStub[]
+
+  @@index([companyId])
+  @@map("employee")
+}
+
+enum PayRunStatus {
+  DRAFT // calculated, editable, nothing moved
+  APPROVED // employer debit requested
+  FUNDING_FAILED // employer debit returned (e.g. NSF)
+  PAID // employees paid, remittance scheduled
+}
+
+model PayRun {
+  id          String       @id @default(uuid(7))
+  companyId   String
+  company     Company      @relation(fields: [companyId], references: [id], onDelete: Restrict)
+  payDate     DateTime     @db.Date
+  periodStart DateTime     @db.Date
+  periodEnd   DateTime     @db.Date
+  frequency   PayFrequency
+  status      PayRunStatus @default(DRAFT)
+  taxYear     Int
+
+  totalGross              Decimal @db.Decimal(14, 2)
+  totalNet                Decimal @db.Decimal(14, 2)
+  totalEmployeeDeductions Decimal @db.Decimal(14, 2)
+  totalEmployerCost       Decimal @db.Decimal(14, 2)
+  /// Amount owed to CRA: employee CPP/CPP2/EI/tax + employer CPP/CPP2/EI
+  totalRemittance         Decimal @db.Decimal(14, 2)
+  /// Net pay + remittance: what the employer is debited
+  totalFunding            Decimal @db.Decimal(14, 2)
+
+  createdById  String
+  approvedById String?
+  approvedAt   DateTime?
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
+
+  stubs       PayStub[]
+  movements   MoneyMovement[]
+  remittances Remittance[]
+
+  @@index([companyId, payDate])
+  @@map("pay_run")
+}
+
+model PayStub {
+  id         String   @id @default(uuid(7))
+  companyId  String
+  company    Company  @relation(fields: [companyId], references: [id], onDelete: Restrict)
+  payRunId   String
+  payRun     PayRun   @relation(fields: [payRunId], references: [id], onDelete: Cascade)
+  employeeId String
+  employee   Employee @relation(fields: [employeeId], references: [id], onDelete: Restrict)
+
+  hours         Decimal? @db.Decimal(8, 2)
+  regularPay    Decimal  @db.Decimal(14, 2)
+  bonus         Decimal  @db.Decimal(14, 2)
+  gross         Decimal  @db.Decimal(14, 2)
+  pensionable   Decimal  @db.Decimal(14, 2)
+  insurable     Decimal  @db.Decimal(14, 2)
+  cpp           Decimal  @db.Decimal(14, 2)
+  cpp2          Decimal  @db.Decimal(14, 2)
+  ei            Decimal  @db.Decimal(14, 2)
+  federalTax    Decimal  @db.Decimal(14, 2)
+  provincialTax Decimal  @db.Decimal(14, 2)
+  net           Decimal  @db.Decimal(14, 2)
+  employerCpp   Decimal  @db.Decimal(14, 2)
+  employerCpp2  Decimal  @db.Decimal(14, 2)
+  employerEi    Decimal  @db.Decimal(14, 2)
+  /// Every CRA factor from the engine, for "explain this paystub"
+  factors       Json
+  /// Snapshot of the employee's name and bank last 4 at the time of the run
+  employeeName  String
+  bankLast4     String
+
+  @@unique([payRunId, employeeId])
+  @@index([companyId, employeeId])
+  @@map("pay_stub")
+}
+
+enum MovementKind {
+  EMPLOYER_DEBIT
+  EMPLOYEE_PAYOUT
+  CRA_REMITTANCE
+}
+
+enum MovementStatus {
+  PENDING
+  SETTLED
+  RETURNED
+  FAILED
+}
+
+/// Every attempt to move money, with the payments provider's reference.
+model MoneyMovement {
+  id             String         @id @default(uuid(7))
+  companyId      String
+  company        Company        @relation(fields: [companyId], references: [id], onDelete: Restrict)
+  payRunId       String
+  payRun         PayRun         @relation(fields: [payRunId], references: [id], onDelete: Restrict)
+  kind           MovementKind
+  amount         Decimal        @db.Decimal(14, 2)
+  status         MovementStatus @default(PENDING)
+  provider       String
+  providerRef    String
+  idempotencyKey String         @unique
+  returnReason   String?
+  /// For payouts: the paystub this pays
+  payStubId      String?
+  createdAt      DateTime       @default(now())
+  updatedAt      DateTime       @updatedAt
+
+  @@index([companyId, payRunId])
+  @@map("money_movement")
+}
+
+enum RemittanceStatus {
+  SCHEDULED
+  PAID
+}
+
+model Remittance {
+  id          String           @id @default(uuid(7))
+  companyId   String
+  company     Company          @relation(fields: [companyId], references: [id], onDelete: Restrict)
+  payRunId    String
+  payRun      PayRun           @relation(fields: [payRunId], references: [id], onDelete: Restrict)
+  agency      String           @default("CRA")
+  /// Month the pay date falls in (remittance period)
+  periodMonth String
+  dueDate     DateTime         @db.Date
+  amount      Decimal          @db.Decimal(14, 2)
+  status      RemittanceStatus @default(SCHEDULED)
+  createdAt   DateTime         @default(now())
+
+  @@index([companyId, periodMonth])
+  @@map("remittance")
 }

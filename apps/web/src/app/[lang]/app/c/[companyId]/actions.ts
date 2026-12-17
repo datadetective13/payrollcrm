@@ -1,0 +1,115 @@
+"use server";
+import { redirect } from "next/navigation";
+import { revalidatePath } from "next/cache";
+import {
+  approvePayRun, createDraftPayRun, createEmployee, deleteDraftPayRun, processFunding, updatePayrollSettings,
+  type EmployeeInput,
+} from "@payroll/service";
+import type { PayFrequency } from "@payroll/db";
+import { toActionError, type ActionState } from "@/lib/action-result";
+import { companyContext, ROLES } from "@/lib/company";
+import { getPaymentsProvider } from "@/lib/payments";
+
+// Every action re-checks session, 2FA, membership and role itself: server actions are
+// public endpoints, whatever the page that rendered the form allowed.
+
+const str = (f: FormData, k: string) => String(f.get(k) ?? "");
+const langOf = (f: FormData) => (f.get("lang") === "fr" ? "fr" : "en");
+const base = (f: FormData) => `/${langOf(f)}/app/c/${str(f, "companyId")}`;
+
+export async function saveSettings(_: ActionState, f: FormData): Promise<ActionState> {
+  const { ctx } = await companyContext(langOf(f), str(f, "companyId"), ROLES.manage);
+  try {
+    await updatePayrollSettings(ctx, {
+      payFrequency: str(f, "payFrequency") as PayFrequency,
+      craPayrollAccount: str(f, "craPayrollAccount"),
+      bankInstitution: str(f, "bankInstitution"), bankTransit: str(f, "bankTransit"), bankAccount: str(f, "bankAccount"),
+      padSignerName: str(f, "padSignerName"), padAccepted: f.get("padAccepted") === "on",
+    });
+  } catch (e) {
+    return toActionError(e);
+  }
+  redirect(base(f));
+}
+
+export async function addEmployee(_: ActionState, f: FormData): Promise<ActionState> {
+  const { ctx } = await companyContext(langOf(f), str(f, "companyId"), ROLES.manage);
+  const keys = ["firstName", "lastName", "email", "startDate", "payType", "payRate", "defaultHours", "sin",
+    "bankInstitution", "bankTransit", "bankAccount", "td1FederalClaim", "td1OntarioClaim", "additionalTax"] as const;
+  const input = Object.fromEntries(keys.map((k) => [k, str(f, k)])) as unknown as EmployeeInput;
+  try {
+    await createEmployee(ctx, input);
+  } catch (e) {
+    return toActionError(e);
+  }
+  redirect(`${base(f)}/employees`);
+}
+
+// Fictional people with valid-format SINs, for demos only.
+const SAMPLE_EMPLOYEES: EmployeeInput[] = [
+  { firstName: "Ana", lastName: "Silva", startDate: "2025-03-03", payType: "SALARY", payRate: "78000", sin: "130692544", bankInstitution: "004", bankTransit: "10202", bankAccount: "4410023" },
+  { firstName: "Ben", lastName: "Tremblay", startDate: "2025-09-15", payType: "HOURLY", payRate: "24.50", defaultHours: "80", sin: "193456787", bankInstitution: "001", bankTransit: "23456", bankAccount: "8827361" },
+  { firstName: "Chloé", lastName: "Martin", startDate: "2026-01-12", payType: "SALARY", payRate: "52000", sin: "123456782", bankInstitution: "003", bankTransit: "00912", bankAccount: "5501287", td1FederalClaim: "19500" },
+  { firstName: "Dev", lastName: "Patel", startDate: "2024-06-01", payType: "SALARY", payRate: "128000", sin: "268403714", bankInstitution: "006", bankTransit: "31415", bankAccount: "9271828" },
+];
+
+export async function addSampleEmployees(_: ActionState, f: FormData): Promise<ActionState> {
+  const { ctx } = await companyContext(langOf(f), str(f, "companyId"), ROLES.manage);
+  try {
+    for (const e of SAMPLE_EMPLOYEES) await createEmployee(ctx, e);
+  } catch (e) {
+    return toActionError(e);
+  }
+  revalidatePath(base(f));
+  redirect(`${base(f)}/employees`);
+}
+
+export async function calculatePayRun(_: ActionState, f: FormData): Promise<ActionState> {
+  const { ctx } = await companyContext(langOf(f), str(f, "companyId"), ROLES.manage);
+  const ids = f.getAll("employeeId").map(String);
+  const lines = ids
+    .filter((id) => f.get(`include.${id}`) === "on")
+    .map((id) => ({ employeeId: id, hours: str(f, `hours.${id}`) || undefined, bonus: str(f, `bonus.${id}`) || undefined }));
+  let runId: string;
+  try {
+    const run = await createDraftPayRun(ctx, {
+      payDate: str(f, "payDate"), periodStart: str(f, "periodStart"), periodEnd: str(f, "periodEnd"), lines,
+    });
+    runId = run.id;
+  } catch (e) {
+    return toActionError(e);
+  }
+  redirect(`${base(f)}/payruns/${runId}`);
+}
+
+export async function approveRun(_: ActionState, f: FormData): Promise<ActionState> {
+  const { ctx } = await companyContext(langOf(f), str(f, "companyId"), ROLES.approve);
+  try {
+    await approvePayRun(ctx, getPaymentsProvider(), str(f, "runId"));
+  } catch (e) {
+    return toActionError(e);
+  }
+  revalidatePath(`${base(f)}/payruns/${str(f, "runId")}`);
+  return { ok: true };
+}
+
+export async function simulateBank(_: ActionState, f: FormData): Promise<ActionState> {
+  const { ctx } = await companyContext(langOf(f), str(f, "companyId"), ROLES.approve);
+  try {
+    await processFunding(ctx, getPaymentsProvider(), str(f, "runId"));
+  } catch (e) {
+    return toActionError(e);
+  }
+  revalidatePath(`${base(f)}/payruns/${str(f, "runId")}`);
+  return { ok: true };
+}
+
+export async function deleteDraft(_: ActionState, f: FormData): Promise<ActionState> {
+  const { ctx } = await companyContext(langOf(f), str(f, "companyId"), ROLES.manage);
+  try {
+    await deleteDraftPayRun(ctx, str(f, "runId"));
+  } catch (e) {
+    return toActionError(e);
+  }
+  redirect(`${base(f)}/payruns`);
+}

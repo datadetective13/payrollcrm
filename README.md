@@ -11,6 +11,7 @@ Self-serve payroll for Canadian small businesses. The plan and roadmap are in [P
 | `packages/db` | Prisma schema, migrations, tenant scoping, audit log, field encryption |
 | `packages/payroll-engine` | Pure payroll math: CPP/CPP2/EI, federal + Ontario tax (CRA T4127 Option 1), 2026–2027 rates |
 | `packages/payments` | `PaymentsProvider` interface + fake provider for development |
+| `packages/service` | Business logic used by the web app: employees, pay runs, money movements, remittances, reports |
 
 ## First-time setup
 
@@ -37,7 +38,22 @@ npm run build
 npm run db:studio    # browse the database
 ```
 
-End-to-end smoke test (needs a running server): `npm run build && npm run start -w @payroll/web`, then `npm run e2e -w @payroll/web`.
+End-to-end tests (need a running server): `npm run build && npm run start -w @payroll/web`, then
+`npm run e2e:flow -w @payroll/web` (full payroll demo) and `npm run e2e -w @payroll/web` (auth smoke test).
+Leave ~15 seconds between them: sign-in endpoints are rate-limited.
+
+## Demo walkthrough (Ontario)
+
+1. Sign up, set up 2FA, create a company (Ontario).
+2. **Payroll settings:** CRA account like `123456789RP0001`, any bank numbers, accept the PAD agreement.
+3. **Employees → Add sample employees** (or add your own; SINs are checked).
+4. **Pay runs → New:** pick the pay date, adjust hours/bonuses, **Calculate**. Review CPP/EI/tax per employee.
+5. **Approve and fund**, then **Simulate bank processing** (stands in for the bank's next-day settlement).
+6. Open a paystub (EN/FR, printable, with "how this was calculated"), and **Reports** for the register and CRA remittances.
+
+The fake money rail has two test switches:
+- company bank account ending in `0000`: the employer debit bounces (NSF), so the run ends up *Funding failed* and no one is paid;
+- employee bank account ending in `9999`: that deposit comes back ("Account closed") after the run is paid.
 
 ## Payroll engine
 

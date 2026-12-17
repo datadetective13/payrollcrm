@@ -209,6 +209,7 @@ Estimates assume one full-time developer using AI-assisted coding. **Realistic t
 - Rate tables live in `packages/payroll-engine/src/rates/<year>.ts` (one file per year, copied from CRA's T4127 Chapter 8), not in a separate package.
 
 ### Phase 2: Product MVP with a fake money rail (8–10 weeks)
+> 🟡 **Ontario-only demo done (Dec 2026):** company payroll settings + PAD consent, employees (salary/hourly, encrypted SIN and banking, TD1 amounts), pay runs (draft → approve → simulated funding → payouts → CRA remittance, NSF and returned-deposit cases), EN/FR paystubs with YTD and CRA factors, payroll register and remittance report. Not yet: double-entry ledger, employee portal, YTD import, back office.
 - Company setup wizard, employees, TD1 online, YTD import.
 - Pay run flow: draft → preview → approve → paystubs.
 - Double-entry ledger + `PaymentsProvider` interface with a **sandbox/fake adapter**, so the whole money flow (funding, payouts, remittances, NSF, returns) is built and tested before the partner is live.

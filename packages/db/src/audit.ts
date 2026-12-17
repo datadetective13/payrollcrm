@@ -24,9 +24,11 @@ export interface AuditInput {
   changes?: { before?: unknown; after?: unknown };
 }
 
-type AuditWriter = Pick<PrismaClient, "auditEvent">;
+type AuditData = Parameters<PrismaClient["auditEvent"]["create"]>[0]["data"];
+/** Anything with auditEvent.create: the base client, a transaction client, or a tenantDb(). */
+type AuditWriter<R> = { auditEvent: { create(args: { data: AuditData }): PromiseLike<R> } };
 
-export async function recordAudit(db: AuditWriter, input: AuditInput) {
+export async function recordAudit<R>(db: AuditWriter<R>, input: AuditInput): Promise<R> {
   return db.auditEvent.create({
     data: {
       companyId: input.companyId ?? null,

@@ -3,7 +3,9 @@ import type { CompanyRole } from "./generated/prisma/enums";
 
 // Models that belong to exactly one company. Every new tenant-owned model
 // must be added here so tenantDb() scopes it automatically.
-export const TENANT_MODELS = new Set<string>(["Membership", "AuditEvent"]);
+export const TENANT_MODELS = new Set<string>([
+  "Membership", "AuditEvent", "Employee", "PayRun", "PayStub", "MoneyMovement", "Remittance",
+]);
 
 const WHERE_OPS = new Set([
   "findUnique", "findUniqueOrThrow", "findFirst", "findFirstOrThrow", "findMany",
