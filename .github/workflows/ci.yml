@@ -48,3 +48,48 @@ jobs:
           npm run e2e:flow -w @payroll/web
           sleep 15  # sign-in endpoints allow ~3 calls per 10 s per IP
           npm run e2e -w @payroll/web
+
+  # Deploys to Vercel production only after every check above passes, and only for pushes to main.
+  deploy:
+    needs: ci
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    concurrency:
+      group: production-deploy
+      cancel-in-progress: false
+    environment:
+      name: production
+      url: https://payrollcrm.vercel.app
+    env:
+      VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+      VERCEL_ORG_ID: ${{ vars.VERCEL_ORG_ID }}
+      VERCEL_PROJECT_ID: ${{ vars.VERCEL_PROJECT_ID }}
+      VERCEL_TELEMETRY_DISABLED: "1"
+      VERCEL_CLI: vercel@69.10.0
+    steps:
+      - name: Check deploy settings
+        run: |
+          [ -n "$VERCEL_TOKEN" ] || { echo "::error::Repo secret VERCEL_TOKEN is not set"; exit 1; }
+          [ -n "$VERCEL_ORG_ID" ] && [ -n "$VERCEL_PROJECT_ID" ] || { echo "::error::Repo variables VERCEL_ORG_ID / VERCEL_PROJECT_ID are not set"; exit 1; }
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      - name: Apply migrations to the production database
+        run: |
+          npx --yes "$VERCEL_CLI" env pull "$RUNNER_TEMP/prod.env" --environment=production --yes --token "$VERCEL_TOKEN" > /dev/null
+          url=$(grep '^DATABASE_URL_UNPOOLED=' "$RUNNER_TEMP/prod.env" | cut -d= -f2- | tr -d '"')
+          rm -f "$RUNNER_TEMP/prod.env"
+          [ -n "$url" ] || { echo "::error::DATABASE_URL_UNPOOLED not found in Vercel production env"; exit 1; }
+          echo "::add-mask::$url"
+          DATABASE_URL="$url" npm run migrate:deploy -w @payroll/db
+      - name: Deploy to Vercel
+        run: npx --yes "$VERCEL_CLI" deploy --prod --yes --token "$VERCEL_TOKEN"
+      - name: Check the live site responds
+        run: |
+          code=$(curl -s -o /dev/null -w "%{http_code}" https://payrollcrm.vercel.app/en)
+          echo "GET /en → $code"
+          [ "$code" = "200" ]
