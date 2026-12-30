@@ -1,9 +1,14 @@
 import "server-only";
 import { betterAuth } from "better-auth";
 import { prismaAdapter } from "better-auth/adapters/prisma";
+import { APIError, createAuthMiddleware } from "better-auth/api";
 import { nextCookies } from "better-auth/next-js";
 import { twoFactor } from "better-auth/plugins/two-factor";
 import { getDb } from "@payroll/db";
+import { codeEmail, sendEmail } from "./email";
+
+/** How long an emailed code works. */
+export const CODE_MINUTES = 10;
 
 function createAuth() {
   return betterAuth({
@@ -12,21 +17,61 @@ function createAuth() {
     emailAndPassword: {
       enabled: true,
       minPasswordLength: 12,
-      // TODO(Phase 2): turn on once an email provider is wired up.
+      // The first emailed code confirms the address (see databaseHooks): no separate link.
       requireEmailVerification: false,
     },
     session: {
       expiresIn: 60 * 60 * 12, // 12h: this app holds payroll and banking data
       updateAge: 60 * 60,
     },
-    rateLimit: { enabled: true, storage: "database" },
+    rateLimit: {
+      enabled: true,
+      storage: "database",
+      customRules: {
+        // Each call sends an email: keep it from being used to flood someone's inbox.
+        "/two-factor/send-otp": { window: 60, max: 5 },
+        "/two-factor/verify-otp": { window: 60, max: 10 },
+      },
+    },
     user: {
       additionalFields: {
         platformRole: { type: "string", input: false, defaultValue: "NONE" },
         locale: { type: "string", input: true, defaultValue: "en" },
       },
     },
-    plugins: [twoFactor({ issuer: "Payroll CRM" }), nextCookies()],
+    databaseHooks: {
+      user: {
+        update: {
+          // Two-factor only turns on after an emailed code is entered, which proves the person
+          // reads that inbox: mark the address verified at the same moment.
+          before: async (data) => (data.twoFactorEnabled === true ? { data: { ...data, emailVerified: true } } : undefined),
+        },
+      },
+    },
+    hooks: {
+      before: createAuthMiddleware(async (ctx) => {
+        // Emailed codes are the only second factor and they're mandatory. Turning two-factor on
+        // without entering a code (enable with method "otp") or off again isn't allowed.
+        if (ctx.path === "/two-factor/enable" || ctx.path === "/two-factor/disable") {
+          throw new APIError("FORBIDDEN", { message: "Two-factor sign-in uses emailed codes and can't be changed." });
+        }
+      }),
+    },
+    plugins: [
+      twoFactor({
+        issuer: "Payroll CRM",
+        otpOptions: {
+          period: CODE_MINUTES,
+          storeOTP: "hashed",
+          allowedAttempts: 5,
+          async sendOTP({ user, otp }) {
+            const u = user as typeof user & { locale?: string | null };
+            await sendEmail(codeEmail(u.email, u.name, otp, { locale: u.locale ?? "en", confirming: !u.twoFactorEnabled, minutes: CODE_MINUTES }));
+          },
+        },
+      }),
+      nextCookies(),
+    ],
   });
 }
 

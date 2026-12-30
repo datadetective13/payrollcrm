@@ -2,7 +2,8 @@
 // (server actions, as a browser without JavaScript would):
 // sign-up + 2FA → company → payroll settings → sample employees → pay run → approve →
 // simulated bank → paystub → reports. Run: `npm run e2e:flow -w @payroll/web`.
-import { createHmac, randomUUID } from "node:crypto";
+import { randomUUID } from "node:crypto";
+import { nextCode } from "./mailbox.mjs";
 
 const BASE = process.env.E2E_BASE_URL ?? "http://localhost:3000";
 const jar = new Map();
@@ -69,25 +70,18 @@ async function submitForm(path, buttonText, fields = {}) {
   return { status: res.status, location: res.headers.get("location"), text: await res.text() };
 }
 
-function totp(secret) {
-  const alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567";
-  let bits = "";
-  for (const ch of secret.replace(/=+$/, "").toUpperCase()) bits += alphabet.indexOf(ch).toString(2).padStart(5, "0");
-  const key = Buffer.from(bits.match(/.{8}/g).map((b) => parseInt(b, 2)));
-  const buf = Buffer.alloc(8); buf.writeBigUInt64BE(BigInt(Math.floor(Date.now() / 30000)));
-  const h = createHmac("sha1", key).update(buf).digest();
-  const o = h[h.length - 1] & 0xf;
-  return String((h.readUInt32BE(o) & 0x7fffffff) % 1_000_000).padStart(6, "0");
+/** Asks for an emailed code for the signed-in account and enters it (confirms the email). */
+async function confirmEmail(address) {
+  await api("/api/auth/two-factor/send-otp", {});
+  return api("/api/auth/two-factor/verify-otp", { code: (await nextCode(address)).code });
 }
 
 // 1. Account with 2FA
 const email = `flow-${randomUUID().slice(0, 8)}@example.test`;
 const password = "correct-horse-battery";
 await api("/api/auth/sign-up/email", { name: "Demo Owner", email, password });
-const enable = await api("/api/auth/two-factor/enable", { password, method: "totp" });
-const secret = new URL(enable.json.totpURI).searchParams.get("secret");
-const verified = await api("/api/auth/two-factor/verify-totp", { code: totp(secret) });
-check("account with 2FA", verified.status === 200);
+const verified = await confirmEmail(email);
+check("account confirmed with an emailed code", verified.status === 200, String(verified.status));
 
 // 2. Company → lands on payroll settings
 let r = await submitForm("/en/app/onboarding", "Create company", { legalName: "Maple Bakery Inc.", province: "ON" });
@@ -235,8 +229,7 @@ check("demo company has 14 pay runs (13 paid, 1 bounced)", (demoRuns.text.match(
 jar.clear();
 const other = `other-${randomUUID().slice(0, 8)}@example.test`;
 await api("/api/auth/sign-up/email", { name: "Other", email: other, password });
-const en2 = await api("/api/auth/two-factor/enable", { password, method: "totp" });
-await api("/api/auth/two-factor/verify-totp", { code: totp(new URL(en2.json.totpURI).searchParams.get("secret")) });
+await confirmEmail(other);
 const blocked = await get(runPath);
 check("another account gets not-found for this pay run", !blocked.text.includes("Dev Patel"));
 const blockedPdf = await fetch(`${BASE}${runPath}/payslips/pdf`, { redirect: "manual", headers: { cookie: cookie() } });

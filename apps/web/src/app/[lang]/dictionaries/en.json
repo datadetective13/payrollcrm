@@ -35,22 +35,28 @@
     "signInButton": "Sign in",
     "haveAccount": "Already have an account?",
     "noAccount": "New here?",
-    "totpTitle": "Two-factor code",
-    "totpHelp": "Enter the 6-digit code from your authenticator app.",
-    "totpButton": "Verify",
     "working": "Working…",
-    "genericError": "Something went wrong. Please try again."
+    "genericError": "Something went wrong. Please try again.",
+    "code": {
+      "title": "Check your email",
+      "help": "We sent a 6-digit code to {email}. It expires in 10 minutes.",
+      "label": "Code",
+      "button": "Verify",
+      "resend": "Send a new code",
+      "resent": "We sent a new code.",
+      "wait": "You can ask for a new code in {n} s.",
+      "invalid": "That code isn't right. Check the latest email and try again.",
+      "expired": "That code has expired. Send a new one.",
+      "tooMany": "Too many tries. Send a new code.",
+      "slowDown": "Too many requests. Wait a minute, then try again.",
+      "spam": "Can't find it? Check your spam folder."
+    }
   },
   "security": {
-    "title": "Secure your account",
-    "required": "Two-factor authentication is required because this account can access payroll and banking data.",
-    "enabled": "Two-factor authentication is on.",
-    "confirmPassword": "Confirm your password to begin",
-    "start": "Set up two-factor",
-    "scan": "Scan this QR code with an authenticator app (Google Authenticator, 1Password, Authy), then enter the 6-digit code.",
-    "backupCodes": "Backup codes: store these somewhere safe. Each works once if you lose your phone.",
-    "verify": "Turn on two-factor",
-    "continue": "Continue"
+    "title": "Confirm your email",
+    "required": "Each time you sign in, we email you a 6-digit code: this account can see payroll and bank details. Confirm your email address to finish setting up your account.",
+    "enabled": "Your email is confirmed. Each time you sign in, we'll email you a 6-digit code.",
+    "send": "Email me a code"
   },
   "onboarding": {
     "title": "Tell us about your business",

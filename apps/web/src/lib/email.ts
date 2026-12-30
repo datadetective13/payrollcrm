@@ -1,0 +1,78 @@
+import "server-only";
+
+export type Email = { to: string; subject: string; text: string; html: string };
+
+/** "Payroll CRM <codes@example.com>" → name and address. */
+function parseFrom(from: string) {
+  const m = /^\s*(.*?)\s*<([^>]+)>\s*$/.exec(from);
+  return m ? { name: m[1]!, email: m[2]! } : { name: "", email: from.trim() };
+}
+
+/**
+ * Sends one email. Production: Resend (RESEND_API_KEY, added by Vercel's Resend integration).
+ * Local: Mailpit's HTTP API (MAILPIT_URL, e.g. http://localhost:8025), or the server log when
+ * neither is set. Without a provider in production it throws: codes must never vanish silently.
+ */
+export async function sendEmail(mail: Email): Promise<void> {
+  // Resend's shared test sender only delivers to the Resend account's own address. Set
+  // EMAIL_FROM to an address on a verified domain to email anyone.
+  const from = process.env["EMAIL_FROM"] || "Payroll CRM <onboarding@resend.dev>";
+  const resendKey = process.env["RESEND_API_KEY"];
+  const mailpit = process.env["MAILPIT_URL"];
+
+  if (resendKey) {
+    const res = await fetch("https://api.resend.com/emails", {
+      method: "POST",
+      headers: { Authorization: `Bearer ${resendKey}`, "Content-Type": "application/json" },
+      body: JSON.stringify({ from, to: [mail.to], subject: mail.subject, text: mail.text, html: mail.html }),
+    });
+    if (!res.ok) throw new Error(`Resend refused the email (${res.status}): ${await res.text()}`);
+    return;
+  }
+  if (mailpit) {
+    const f = parseFrom(from);
+    const res = await fetch(`${mailpit.replace(/\/$/, "")}/api/v1/send`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ From: { Email: f.email, Name: f.name }, To: [{ Email: mail.to }], Subject: mail.subject, Text: mail.text, HTML: mail.html }),
+    });
+    if (!res.ok) throw new Error(`Mailpit refused the email (${res.status}): ${await res.text()}`);
+    return;
+  }
+  if (process.env.NODE_ENV !== "production") {
+    console.info(`[email] to ${mail.to}: ${mail.subject}\n${mail.text}`);
+    return;
+  }
+  throw new Error("No email provider configured: set RESEND_API_KEY");
+}
+
+const escapeHtml = (s: string) => s.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!);
+
+/**
+ * The sign-in / sign-up code, in the person's language. `confirming` is the first code, which
+ * also confirms the email address.
+ */
+export function codeEmail(to: string, name: string, code: string, opts: { locale: string; confirming: boolean; minutes: number }): Email {
+  const fr = opts.locale === "fr";
+  const first = name.split(" ")[0] || name;
+  const subject = fr ? `Votre code Payroll CRM : ${code}` : `Your Payroll CRM code: ${code}`;
+  const why = fr
+    ? opts.confirming ? "Entrez ce code pour confirmer votre adresse courriel et terminer la création de votre compte." : "Entrez ce code pour terminer votre connexion."
+    : opts.confirming ? "Enter this code to confirm your email address and finish setting up your account." : "Enter this code to finish signing in.";
+  const expires = fr ? `Il expire dans ${opts.minutes} minutes.` : `It expires in ${opts.minutes} minutes.`;
+  const notYou = fr
+    ? "Si vous n'avez rien demandé, ignorez ce courriel. Si quelqu'un essaie de se connecter avec votre mot de passe, changez-le."
+    : "If you didn't ask for this, ignore this email. If someone is trying to sign in with your password, change it.";
+  const hello = fr ? `Bonjour ${first},` : `Hi ${first},`;
+  const text = `${hello}\n\n${why}\n\n${code}\n\n${expires}\n\n${notYou}\n\nPayroll CRM`;
+  const html = `<!doctype html><html lang="${fr ? "fr" : "en"}"><body style="margin:0;padding:24px;background:#f8fafc;font-family:Helvetica,Arial,sans-serif;color:#0f172a">
+<table role="presentation" width="100%" style="max-width:480px;margin:0 auto;background:#fff;border:1px solid #e2e8f0;border-radius:12px"><tr><td style="padding:28px">
+<p style="margin:0 0 4px;font-size:13px;color:#047857;font-weight:bold">Payroll CRM</p>
+<p style="margin:16px 0 8px">${escapeHtml(hello)}</p>
+<p style="margin:0 0 20px">${why}</p>
+<p style="margin:0 0 20px;font-size:32px;font-weight:bold;letter-spacing:8px;font-family:Menlo,Consolas,monospace">${code}</p>
+<p style="margin:0 0 20px;color:#475569">${expires}</p>
+<p style="margin:0;font-size:13px;color:#64748b">${notYou}</p>
+</td></tr></table></body></html>`;
+  return { to, subject, text, html };
+}

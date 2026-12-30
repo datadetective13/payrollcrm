@@ -1,52 +1,40 @@
 "use client";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
+import { EmailCodeStep, sendCode } from "@/components/email-code-step";
 import { authClient } from "@/lib/auth-client";
 import type { Dictionary, Locale } from "../../dictionaries";
 
+/** Password, then a 6-digit code emailed to the account's address. */
 export function SignInForm({ lang, t }: { lang: Locale; t: Dictionary["auth"] }) {
   const router = useRouter();
-  const [step, setStep] = useState<"password" | "totp">("password");
+  const [codeSentTo, setCodeSentTo] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
+  const codeText = { ...t.code, working: t.working, genericError: t.genericError };
 
   async function onPassword(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
     const f = new FormData(e.currentTarget);
+    const email = String(f.get("email"));
     setPending(true);
     setError(null);
-    const { data, error } = await authClient.signIn.email({
-      email: String(f.get("email")),
-      password: String(f.get("password")),
-    });
-    setPending(false);
-    if (error) return setError(error.message ?? t.genericError);
-    if (data && "twoFactorRedirect" in data && data.twoFactorRedirect) return setStep("totp");
+    const { data, error } = await authClient.signIn.email({ email, password: String(f.get("password")) });
+    if (error) {
+      setPending(false);
+      return setError(error.message ?? t.genericError);
+    }
+    if (data && "twoFactorRedirect" in data && data.twoFactorRedirect) {
+      const problem = await sendCode(codeText);
+      setPending(false);
+      if (problem) return setError(problem);
+      return setCodeSentTo(email);
+    }
+    // Signed up but never confirmed the email: the security page sends the first code.
     router.push(`/${lang}/app`);
   }
 
-  async function onTotp(e: React.FormEvent<HTMLFormElement>) {
-    e.preventDefault();
-    const f = new FormData(e.currentTarget);
-    setPending(true);
-    setError(null);
-    const { error } = await authClient.twoFactor.verifyTotp({ code: String(f.get("code")) });
-    setPending(false);
-    if (error) return setError(error.message ?? t.genericError);
-    router.push(`/${lang}/app`);
-  }
-
-  if (step === "totp") {
-    return (
-      <form onSubmit={onTotp} className="space-y-4">
-        <h2 className="font-medium">{t.totpTitle}</h2>
-        <p className="text-sm text-slate-600">{t.totpHelp}</p>
-        <input name="code" inputMode="numeric" pattern="\d{6}" maxLength={6} required autoFocus className="field tracking-widest" autoComplete="one-time-code" />
-        {error && <p role="alert" className="text-sm text-red-700">{error}</p>}
-        <button className="btn-primary w-full" disabled={pending}>{pending ? t.working : t.totpButton}</button>
-      </form>
-    );
-  }
+  if (codeSentTo) return <EmailCodeStep email={codeSentTo} t={codeText} onVerified={() => router.push(`/${lang}/app`)} />;
 
   return (
     <form onSubmit={onPassword} className="space-y-4">

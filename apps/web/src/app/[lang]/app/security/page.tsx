@@ -1,7 +1,7 @@
 import { Suspense } from "react";
 import { getCurrentUser } from "@/lib/session";
 import { getDictionary, getLocale } from "../../dictionaries";
-import { TwoFactorSetup } from "./two-factor-setup";
+import { ConfirmEmail } from "./confirm-email";
 
 export default function SecurityPage() {
   return (
@@ -23,7 +23,7 @@ async function Security() {
       ) : (
         <>
           <p className="text-sm text-slate-600">{dict.security.required}</p>
-          <TwoFactorSetup lang={lang} t={{ ...dict.security, password: dict.auth.password, working: dict.auth.working, genericError: dict.auth.genericError }} />
+          <ConfirmEmail lang={lang} email={user.email} sendLabel={dict.security.send} t={{ ...dict.auth.code, working: dict.auth.working, genericError: dict.auth.genericError }} />
         </>
       )}
     </div>

@@ -1,6 +1,7 @@
-// End-to-end smoke test: locale routing, sign-up, required 2FA, sign-in with TOTP,
+// End-to-end smoke test: locale routing, sign-up, emailed codes (confirm email, sign in),
 // company onboarding (server action). Run against a started server: `npm run e2e -w @payroll/web`.
-import { createHmac, randomUUID } from "node:crypto";
+import { randomUUID } from "node:crypto";
+import { nextCode } from "./mailbox.mjs";
 
 const BASE = process.env.E2E_BASE_URL ?? "http://localhost:3000";
 const jar = new Map();
@@ -30,22 +31,6 @@ async function req(path, { method = "GET", body, headers = {} } = {}) {
   return { status: res.status, location: res.headers.get("location"), text, json };
 }
 
-function base32Decode(s) {
-  const alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567";
-  let bits = "";
-  for (const ch of s.replace(/=+$/, "").toUpperCase()) bits += alphabet.indexOf(ch).toString(2).padStart(5, "0");
-  const bytes = [];
-  for (let i = 0; i + 8 <= bits.length; i += 8) bytes.push(parseInt(bits.slice(i, i + 8), 2));
-  return Buffer.from(bytes);
-}
-function totp(secret, offset = 0) {
-  const counter = Math.floor(Date.now() / 30000) + offset;
-  const buf = Buffer.alloc(8); buf.writeBigUInt64BE(BigInt(counter));
-  const h = createHmac("sha1", base32Decode(secret)).update(buf).digest();
-  const o = h[h.length - 1] & 0xf;
-  return String(((h.readUInt32BE(o) & 0x7fffffff) % 1_000_000)).padStart(6, "0");
-}
-
 const email = `e2e-${randomUUID().slice(0, 8)}@example.test`;
 const password = "correct-horse-battery";
 
@@ -71,29 +56,41 @@ check("sign-up rejects short password", r.status === 400, String(r.status));
 r = await req("/en/app");
 check("dashboard without 2FA sends to security page", r.text.includes("/en/app/security"));
 
-// Enable 2FA
-r = await req("/api/auth/two-factor/enable", { method: "POST", body: { password, method: "totp" } });
-const secret = r.json?.totpURI ? new URL(r.json.totpURI).searchParams.get("secret") : null;
-check("2FA enable returns TOTP URI + backup codes", !!secret && r.json.backupCodes?.length > 0);
-r = await req("/api/auth/two-factor/verify-totp", { method: "POST", body: { code: "000000" } });
-check("wrong TOTP code rejected", r.status >= 400, String(r.status));
-r = await req("/api/auth/two-factor/verify-totp", { method: "POST", body: { code: totp(secret) } });
-check("correct TOTP code accepted", r.status === 200, `${r.status} ${r.text.slice(0, 120)}`);
+// Confirm the email with an emailed code (the only second factor)
+r = await req("/api/auth/two-factor/enable", { method: "POST", body: { password, method: "otp" } });
+check("turning on two-factor without a code is refused", r.status === 403, String(r.status));
+r = await req("/api/auth/two-factor/send-otp", { method: "POST", body: {} });
+check("code emailed after sign-up", r.status === 200, `${r.status} ${r.text.slice(0, 120)}`);
+let mail = await nextCode(email);
+check("code email is in the account's language (French)", mail.subject.startsWith("Votre code Payroll CRM"), mail.subject);
+r = await req("/api/auth/two-factor/verify-otp", { method: "POST", body: { code: mail.code === "000000" ? "111111" : "000000" } });
+check("wrong code rejected", r.status >= 400, String(r.status));
+r = await req("/api/auth/two-factor/verify-otp", { method: "POST", body: { code: mail.code } });
+check("emailed code accepted", r.status === 200, `${r.status} ${r.text.slice(0, 120)}`);
+r = await req("/api/auth/get-session");
+check("email confirmed and two-factor on", r.json?.user?.emailVerified === true && r.json?.user?.twoFactorEnabled === true, JSON.stringify(r.json?.user ?? {}).slice(0, 120));
+r = await req("/api/auth/two-factor/disable", { method: "POST", body: { password } });
+check("two-factor can't be turned off", r.status === 403, String(r.status));
 
 r = await req("/fr/app");
-check("dashboard loads in French after 2FA", r.text.includes("Bienvenue") && r.text.includes("Ana Test"));
+check("dashboard loads in French after confirming", r.text.includes("Bienvenue") && r.text.includes("Ana Test"));
 
-// Sign out, then sign in again with 2FA
+// Sign out, then sign in again: password, then a new emailed code
 await req("/api/auth/sign-out", { method: "POST", body: {} });
 jar.clear();
 r = await req("/api/auth/sign-in/email", { method: "POST", body: { email, password } });
 check("sign-in asks for second factor", r.json?.twoFactorRedirect === true, r.text.slice(0, 120));
 r = await req("/en/app");
 check("no dashboard before second factor", !r.text.includes("Welcome, Ana"));
-r = await req("/api/auth/two-factor/verify-totp", { method: "POST", body: { code: totp(secret) } });
+r = await req("/api/auth/two-factor/send-otp", { method: "POST", body: {} });
+mail = await nextCode(email);
+check("sign-in code emailed", r.status === 200 && /^\d{6}$/.test(mail.code));
+r = await req("/api/auth/two-factor/verify-otp", { method: "POST", body: { code: mail.code } });
 check("second factor completes sign-in", r.status === 200, String(r.status));
 r = await req("/en/app");
 check("dashboard after full sign-in", r.text.includes("Welcome, Ana"));
+r = await req("/api/auth/two-factor/verify-otp", { method: "POST", body: { code: mail.code } });
+check("a code works only once", r.status >= 400, String(r.status));
 
 // Create a company through the real onboarding form (server action, no-JS submission)
 r = await req("/en/app/onboarding");

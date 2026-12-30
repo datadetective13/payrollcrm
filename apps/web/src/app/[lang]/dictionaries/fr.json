@@ -35,22 +35,28 @@
     "signInButton": "Se connecter",
     "haveAccount": "Vous avez déjà un compte?",
     "noAccount": "Nouveau?",
-    "totpTitle": "Code à deux facteurs",
-    "totpHelp": "Entrez le code à 6 chiffres de votre application d'authentification.",
-    "totpButton": "Vérifier",
     "working": "Traitement…",
-    "genericError": "Une erreur est survenue. Veuillez réessayer."
+    "genericError": "Une erreur est survenue. Veuillez réessayer.",
+    "code": {
+      "title": "Vérifiez vos courriels",
+      "help": "Nous avons envoyé un code à 6 chiffres à {email}. Il expire dans 10 minutes.",
+      "label": "Code",
+      "button": "Vérifier",
+      "resend": "Envoyer un nouveau code",
+      "resent": "Nous avons envoyé un nouveau code.",
+      "wait": "Vous pourrez demander un nouveau code dans {n} s.",
+      "invalid": "Ce code n'est pas valide. Vérifiez le dernier courriel et réessayez.",
+      "expired": "Ce code a expiré. Demandez-en un nouveau.",
+      "tooMany": "Trop d'essais. Demandez un nouveau code.",
+      "slowDown": "Trop de demandes. Attendez une minute, puis réessayez.",
+      "spam": "Vous ne le trouvez pas ? Vérifiez vos courriels indésirables."
+    }
   },
   "security": {
-    "title": "Sécurisez votre compte",
-    "required": "L'authentification à deux facteurs est obligatoire, car ce compte donne accès aux données de paie et bancaires.",
-    "enabled": "L'authentification à deux facteurs est activée.",
-    "confirmPassword": "Confirmez votre mot de passe pour commencer",
-    "start": "Configurer",
-    "scan": "Numérisez ce code QR avec une application d'authentification (Google Authenticator, 1Password, Authy), puis entrez le code à 6 chiffres.",
-    "backupCodes": "Codes de secours : conservez-les en lieu sûr. Chacun fonctionne une seule fois si vous perdez votre téléphone.",
-    "verify": "Activer",
-    "continue": "Continuer"
+    "title": "Confirmez votre adresse courriel",
+    "required": "À chaque connexion, nous vous envoyons un code à 6 chiffres par courriel : ce compte donne accès aux données de paie et bancaires. Confirmez votre adresse courriel pour terminer la création de votre compte.",
+    "enabled": "Votre adresse courriel est confirmée. À chaque connexion, nous vous enverrons un code à 6 chiffres par courriel.",
+    "send": "M'envoyer un code"
   },
   "onboarding": {
     "title": "Parlez-nous de votre entreprise",
