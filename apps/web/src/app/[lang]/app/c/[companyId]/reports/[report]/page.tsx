@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
-import { DownloadIcon } from "@/components/icons";
+import { AlertIcon, DownloadIcon } from "@/components/icons";
 import { companyContext } from "@/lib/company";
 import { date } from "@/lib/format";
 import { alignRight, buildReport, cellText, isReportKey, type Report } from "@/lib/reports";
@@ -42,10 +42,17 @@ async function ReportView({ params, searchParams }: { params: Props["params"]; s
 
       <Filters r={r} dict={dict} lang={lang} />
 
+      {r.alert && (
+        <div role="alert" className="flex items-start gap-3 rounded-lg border border-amber-300 bg-amber-50 p-4 text-sm text-amber-900">
+          <AlertIcon className="mt-0.5 h-5 w-5 shrink-0 text-amber-600" />
+          <p>{r.alert.text} <Link href={r.alert.href} className="font-medium underline">{r.alert.link}</Link></p>
+        </div>
+      )}
+
       <section className="card space-y-4">
         <div className="space-y-1">
           {r.lines.map((l) => <p key={l} className="text-sm text-slate-700">{l}</p>)}
-          {r.notes.map((n) => <p key={n} className="text-sm text-slate-500">{n}</p>)}
+          {r.notes.filter((n) => !r.alert || !n.startsWith(r.alert.text)).map((n) => <p key={n} className="text-sm text-slate-500">{n}</p>)}
         </div>
         {r.error ? <p className="text-sm text-slate-500">{r.error}</p> : r.tables.map((tb, i) => (
           <div key={i} className="space-y-2">

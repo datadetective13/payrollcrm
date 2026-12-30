@@ -4,7 +4,7 @@ import { createPrismaClient, tenantDb } from "@payroll/db";
 import { FakePaymentsProvider } from "@payroll/payments";
 import {
   approvePayRun, createDraftPayRun, createEmployee, getPayRun, payPeriodRegister, processFunding, recordReportExport,
-  reportPayRuns, reportYears, updatePayrollSettings, yearEndSlips, type ServiceContext,
+  reportPayRuns, reportYears, updateDentalBenefitsCode, updatePayrollSettings, yearEndSlips, type ServiceContext,
 } from "../src";
 import { Money } from "@payroll/payroll-engine";
 
@@ -170,7 +170,24 @@ describe("year-end T4 and T4A", () => {
     const ctx = await newCompany();
     const y = (await yearEndSlips(ctx, 2027))!;
     expect([y.t4.length, y.t4a.length, y.t4Summary.line80.toFixed2()]).toEqual([0, 0, "0.00"]);
+    expect(y.box45).toBeNull(); // not chosen yet
     expect(y.deadline.toISOString().slice(0, 10)).toBe("2028-02-29"); // leap year
     expect(await yearEndSlips(ctx, 2019)).toBeNull();
+  });
+});
+
+describe("T4 box 45 dental benefits", () => {
+  it("is a company setting (codes 1-5), audited, and shows on the year-end figures", async () => {
+    const ctx = await newCompany();
+    await expect(updateDentalBenefitsCode(ctx, "6")).rejects.toThrow(/dental coverage/);
+    await expect(updateDentalBenefitsCode(ctx, "")).rejects.toThrow(/dental coverage/);
+    await updateDentalBenefitsCode(ctx, "1");
+    await updateDentalBenefitsCode(ctx, "3");
+    expect((await yearEndSlips(ctx, 2026))!.box45).toBe(3);
+    const audits = await ctx.tdb.auditEvent.findMany({ where: { action: "company.dental_benefits_updated" }, orderBy: { id: "asc" } }); // uuid v7: in creation order
+    expect(audits.map((a) => a.changes)).toEqual([
+      { before: { dentalBenefitsCode: null }, after: { dentalBenefitsCode: 1 } },
+      { before: { dentalBenefitsCode: 1 }, after: { dentalBenefitsCode: 3 } },
+    ]);
   });
 });

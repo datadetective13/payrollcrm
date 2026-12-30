@@ -2,7 +2,7 @@ import { Suspense } from "react";
 import { ActionForm } from "@/components/action-form";
 import { companyContext, ROLES } from "@/lib/company";
 import { getDictionary } from "../../../../dictionaries";
-import { saveCompanyDetails, saveSettings } from "../actions";
+import { saveCompanyDetails, saveDentalBenefits, saveSettings } from "../actions";
 import { Loading } from "../loading-text";
 
 export default function SettingsPage({ params }: PageProps<"/[lang]/app/c/[companyId]/settings">) {
@@ -80,6 +80,25 @@ async function Settings({ params }: { params: PageProps<"/[lang]/app/c/[companyI
         <p className="text-sm text-slate-700">{t.padText}</p>
         <label className="flex items-start gap-2 text-sm"><input type="checkbox" name="padAccepted" required className="mt-1" /> {t.padAccept}</label>
         <div><label className="label" htmlFor="padSignerName">{t.signer}</label><input id="padSignerName" name="padSignerName" required className="field" autoComplete="name" /></div>
+      </fieldset>
+    </ActionForm>
+    <ActionForm action={saveDentalBenefits} submitLabel={t.dental.save} pendingLabel={dict.company.common.saving} className="card space-y-4">
+      <h2 className="page-title" id="year-end">{t.dental.title}</h2>
+      <input type="hidden" name="lang" value={lang} />
+      <input type="hidden" name="companyId" value={companyId} />
+      <fieldset className="space-y-2">
+        <legend className="font-medium">{t.dental.legend}</legend>
+        <p className="text-sm text-slate-600">{t.dental.help}</p>
+        <div className="grid gap-2 pt-1">
+          {(["1", "2", "3", "4", "5"] as const).map((code) => (
+            <label key={code} className="flex cursor-pointer items-center gap-3 rounded-lg border border-slate-200 p-3 text-sm has-[:checked]:border-emerald-600 has-[:checked]:bg-emerald-50">
+              <input type="radio" name="dentalBenefitsCode" value={code} required defaultChecked={String(company.dentalBenefitsCode) === code} className="accent-emerald-700" />
+              <span className="w-6 font-mono font-semibold text-slate-500">{code}</span>
+              <span>{t.dental.codes[code]}</span>
+            </label>
+          ))}
+        </div>
+        <p className="text-xs text-slate-500">{t.dental.exceptions}</p>
       </fieldset>
     </ActionForm>
     </div>

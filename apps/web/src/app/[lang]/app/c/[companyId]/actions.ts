@@ -3,7 +3,7 @@ import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import {
   approvePayRun, createDraftPayRun, createEmployee, deactivateEmployee, deleteDraftPayRun, deleteEmployee, processFunding,
-  reactivateEmployee, updateCompanyDetails, updateEmployee, updatePayrollSettings, type EmployeeInput,
+  reactivateEmployee, updateCompanyDetails, updateDentalBenefitsCode, updateEmployee, updatePayrollSettings, type EmployeeInput,
 } from "@payroll/service";
 import type { PayFrequency } from "@payroll/db";
 import { toActionError, type ActionState } from "@/lib/action-result";
@@ -45,6 +45,17 @@ export async function saveCompanyDetails(_: ActionState, f: FormData): Promise<A
   }
   revalidatePath(base(f), "layout");
   redirect(`${base(f)}?done=details`);
+}
+
+export async function saveDentalBenefits(_: ActionState, f: FormData): Promise<ActionState> {
+  const { ctx } = await companyContext(langOf(f), str(f, "companyId"), ROLES.manage);
+  try {
+    await updateDentalBenefitsCode(ctx, str(f, "dentalBenefitsCode"));
+  } catch (e) {
+    return toActionError(e);
+  }
+  revalidatePath(base(f), "layout");
+  redirect(`${base(f)}/settings?done=dental`);
 }
 
 const EMPLOYEE_KEYS = ["workerType", "firstName", "lastName", "email", "startDate", "endDate", "payType", "payRate", "defaultHours",

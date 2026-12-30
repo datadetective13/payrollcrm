@@ -185,7 +185,21 @@
       "saved": "Paramètres enregistrés.",
       "current": "Compte actuel",
       "demo": "Les numéros de compte se terminant par 0000 simulent un débit refusé (provision insuffisante).",
-      "payFrequencyHelp": "Chaque personne a sa propre fréquence de paie; modifiez-la dans son profil."
+      "payFrequencyHelp": "Chaque personne a sa propre fréquence de paie; modifiez-la dans son profil.",
+      "dental": {
+        "title": "Feuillets de fin d'année",
+        "legend": "Prestations dentaires offertes (case 45 du T4)",
+        "help": "L'ARC exige ce code sur chaque T4. Choisissez l'assurance ou la couverture dentaire à laquelle vos employés avaient accès le 31 décembre, même si certains l'ont refusée.",
+        "exceptions": "Si certains employés n'y avaient pas accès (par exemple pendant une période d'attente), modifiez la case 45 de leurs feuillets au moment de produire.",
+        "save": "Enregistrer les prestations dentaires",
+        "codes": {
+          "1": "Aucune assurance ni couverture dentaire offerte",
+          "2": "Employé seulement",
+          "3": "Employé, époux ou conjoint de fait et enfants à charge",
+          "4": "Employé et son époux ou conjoint de fait",
+          "5": "Employé et ses enfants à charge"
+        }
+      }
     },
     "employees": {
       "title": "Employés et entrepreneurs",
@@ -589,7 +603,8 @@
           "28": "28 Exempt",
           "bn": "N° de compte (case 013)",
           "048": "048 Honoraires",
-          "required": "Feuillet requis"
+          "required": "Feuillet requis",
+          "45": "45 Dentaire"
         },
         "yes": "Oui",
         "no": "Non",
@@ -599,12 +614,15 @@
         },
         "notes": {
           "prep": "Ce rapport sert à la préparation : il ne produit rien. Saisissez ces montants dans votre déclaration à l'ARC (transfert de fichiers par Internet ou formulaires Web de l'ARC).",
-          "boxes": "Chaque T4 doit aussi indiquer la case 10, province d'emploi ({province}), et la case 45, prestations dentaires offertes par l'employeur. Choisissez le code de la case 45 au moment de produire.",
+          "boxes": "Chaque T4 doit aussi indiquer la case 10, province d'emploi ({province}).",
           "sin": "Les NAS sont masqués ici. Utilisez le NAS complet du TD1 de chaque personne pour produire.",
           "caps": "La case 24 s'arrête au maximum de la rémunération assurable de {year} ({mie}) et la case 26 au deuxième plafond des gains du RPC ({yampe}).",
           "scheduled": "La ligne 82 comprend {amount} de versements prévus, envoyés à l'ARC à leur date d'échéance.",
           "t4a": "Un entrepreneur doit recevoir un T4A lorsque ses honoraires de l'année dépassent 500 $ (case 048).",
-          "noContractors": "Aucun entrepreneur n'a été payé cette année : il n'y a pas de feuillet T4A."
+          "noContractors": "Aucun entrepreneur n'a été payé cette année : il n'y a pas de feuillet T4A.",
+          "box45": "Case 45 (prestations dentaires) sur chaque T4 : code {code}, {label}.",
+          "box45Missing": "La case 45 (prestations dentaires) n'est pas remplie. L'ARC l'exige sur chaque T4.",
+          "box45Link": "Choisissez-la dans les paramètres de paie"
         }
       }
     },
@@ -714,6 +732,7 @@
     "employeeUpdated": "Modifications enregistrées.",
     "deactivated": "Marqué comme inactif. Son historique est conservé.",
     "reactivated": "De retour sur la paie.",
-    "employeeDeleted": "Supprimé."
+    "employeeDeleted": "Supprimé.",
+    "dental": "Prestations dentaires enregistrées."
   }
 }

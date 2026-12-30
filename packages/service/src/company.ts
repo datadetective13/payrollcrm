@@ -110,3 +110,21 @@ export function hasCompanyAddress(c: { addressLine1: string | null; city: string
 export function isReadyForPayroll(c: { craPayrollAccount: string | null; bankAccountEncrypted: string | null; padSignedAt: Date | null }) {
   return Boolean(c.craPayrollAccount && c.bankAccountEncrypted && c.padSignedAt);
 }
+
+/** T4 box 45 codes: what dental care the employer offered employees on December 31. */
+export const DENTAL_BENEFITS_CODES = [1, 2, 3, 4, 5] as const;
+export type DentalBenefitsCode = (typeof DENTAL_BENEFITS_CODES)[number];
+
+/** Box 45 for every T4 the company issues. */
+export async function updateDentalBenefitsCode(ctx: ServiceContext, raw: string | number) {
+  const code = Number(raw);
+  if (!DENTAL_BENEFITS_CODES.includes(code as DentalBenefitsCode)) throw new UserError("Choose what dental coverage you offer", "dentalBenefitsCode");
+  const before = await ctx.db.company.findUniqueOrThrow({ where: { id: ctx.companyId }, select: { dentalBenefitsCode: true } });
+  const company = await ctx.db.company.update({ where: { id: ctx.companyId }, data: { dentalBenefitsCode: code } });
+  await recordAudit(ctx.tdb, {
+    companyId: ctx.companyId, actorId: ctx.actorId, actorIp: ctx.actorIp ?? null,
+    action: "company.dental_benefits_updated", entityType: "Company", entityId: ctx.companyId,
+    changes: { before: { dentalBenefitsCode: before.dentalBenefitsCode }, after: { dentalBenefitsCode: code } },
+  });
+  return company;
+}

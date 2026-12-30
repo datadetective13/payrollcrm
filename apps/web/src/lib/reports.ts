@@ -28,6 +28,8 @@ export type Report = {
   notes: string[];
   /** a problem with the filters (shown instead of tables) */
   error?: string;
+  /** something to fix before using the report, with where to fix it (on screen; it's also in `notes`) */
+  alert?: { text: string; link: string; href: string };
   tables: ReportTable[];
   /** the filters that produced it, for download links */
   query: Record<string, string>;
@@ -144,6 +146,14 @@ export async function buildReport(
       fmt(ye.notes.caps, { year: String(year), mie: money(lang, y.maximums.insurable.toFixed2()), yampe: money(lang, y.maximums.pensionable.toFixed2()) }),
     );
     if (!sum.scheduled.isZero()) base.notes.push(fmt(ye.notes.scheduled, { amount: money(lang, sum.scheduled.toFixed2()) }));
+    const box45 = y.box45 ? String(y.box45) : null;
+    let alert: Report["alert"];
+    if (box45) {
+      base.notes.push(fmt(ye.notes.box45, { code: box45, label: dict.company.settings.dental.codes[box45 as "1"].toLowerCase() }));
+    } else {
+      base.notes.push(`${ye.notes.box45Missing} ${ye.notes.box45Link}.`);
+      alert = { text: ye.notes.box45Missing, link: ye.notes.box45Link, href: `/${lang}/app/c/${company.id}/settings#year-end` };
+    }
 
     const summaryCols: ReportColumn[] = [{ label: ye.line, kind: "text", width: 0.5 }, { label: ye.description, kind: "text", width: 4 }, { label: ye.amount, kind: "money", width: 1.2 }];
     const line = (n: keyof typeof ye.lines, v: { toFixed2(): string }): Cell[] => [n, ye.lines[n], amt(v)];
@@ -164,13 +174,15 @@ export async function buildReport(
         { label: t.name, kind: "text" }, { label: ye.boxes.sin, kind: "text" }, { label: ye.boxes["14"], kind: "money" }, { label: ye.boxes["16"], kind: "money" },
         { label: ye.boxes["16A"], kind: "money" }, { label: ye.boxes["18"], kind: "money" }, { label: ye.boxes["22"], kind: "money" },
         { label: ye.boxes["24"], kind: "money" }, { label: ye.boxes["26"], kind: "money" }, { label: ye.boxes["28"], kind: "text" },
+        { label: ye.boxes["45"], kind: "text", width: 0.6 },
       ],
       rows: y.t4.map((r) => [
         r.name, sin(r.sinLast4), amt(r.box14), amt(r.box16), amt(r.box16A), amt(r.box18), amt(r.box22),
         r.box24 ? amt(r.box24) : null, r.box26 ? amt(r.box26) : null,
         [r.cppExempt ? ye.exempt.cpp : "", r.eiExempt ? ye.exempt.ei : ""].filter(Boolean).join(", ") || null,
+        box45,
       ]),
-      total: [dict.company.common.total, null, amt(sum.box14), amt(sum.box16), amt(sum.box16A), amt(sum.box18), amt(sum.box22), null, null, null],
+      total: [dict.company.common.total, null, amt(sum.box14), amt(sum.box16), amt(sum.box16A), amt(sum.box18), amt(sum.box22), null, null, null, null],
     });
     if (y.t4a.length === 0) {
       base.notes.push(ye.notes.noContractors);
@@ -187,7 +199,7 @@ export async function buildReport(
         rows: y.t4a.map((c) => [c.name, c.businessNumber, sin(c.sinLast4), amt(c.box048), c.slipRequired ? ye.yes : ye.no]),
       });
     }
-    return { ...base, query, fileName, filters };
+    return { ...base, query, fileName, filters, ...(alert ? { alert } : {}) };
   }
 
   if (key === "annual") {

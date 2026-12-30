@@ -171,6 +171,9 @@ model Company {
   postalCode        String?
   phone             String?
   contactEmail      String?
+  /// T4 box 45, employer-offered dental benefits on Dec 31: 1 none, 2 employee only, 3 employee, spouse and
+  /// children, 4 employee and spouse, 5 employee and children. Required on every T4; null until chosen.
+  dentalBenefitsCode Int?        @db.SmallInt
   stage             CompanyStage @default(TRIAL)
   locale            Locale       @default(en)
   createdAt         DateTime     @default(now())

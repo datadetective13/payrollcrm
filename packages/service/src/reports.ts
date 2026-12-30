@@ -194,7 +194,8 @@ export const T4A_THRESHOLD = "500";
 export async function yearEndSlips(ctx: ServiceContext, year: number) {
   if (!SUPPORTED_YEARS.includes(year)) return null;
   const rates = ratesForPayDate(`${year}-12-31`);
-  const [stubs, rems] = await Promise.all([
+  const [company, stubs, rems] = await Promise.all([
+    ctx.db.company.findUniqueOrThrow({ where: { id: ctx.companyId }, select: { dentalBenefitsCode: true } }),
     ctx.tdb.payStub.findMany({
       where: { payRun: { status: "PAID", payDate: yearRange(year) } },
       orderBy: { employeeName: "asc" },
@@ -261,6 +262,8 @@ export async function yearEndSlips(ctx: ServiceContext, year: number) {
     /** Slips and summaries are due the last day of February. */
     deadline: new Date(Date.UTC(year + 1, 2, 0)),
     maximums: { insurable: Money.of(rates.ei.maxInsurableEarnings), pensionable: Money.of(rates.cpp.yampe) },
+    /** T4 box 45 for every slip; null until it's chosen in payroll settings. */
+    box45: company.dentalBenefitsCode,
     t4: slips,
     t4Summary: {
       slips: slips.length,

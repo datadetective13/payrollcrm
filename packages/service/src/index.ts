@@ -7,7 +7,7 @@ export {
 } from "./employees";
 export {
   updatePayrollSettings, updateCompanyDetails, normalizePostalCode, hasCompanyAddress, isReadyForPayroll, PAD_AGREEMENT_VERSION,
-  type CompanyPayrollSettings, type CompanyDetailsInput,
+  updateDentalBenefitsCode, DENTAL_BENEFITS_CODES, type DentalBenefitsCode, type CompanyPayrollSettings, type CompanyDetailsInput,
 } from "./company";
 export {
   yearsOfService, vacationRateFor, createDraftPayRun, deleteDraftPayRun, approvePayRun, processFunding, listPayRuns, getPayRun, getPayStub, getPayRunPayslips,

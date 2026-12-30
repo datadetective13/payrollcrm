@@ -185,7 +185,21 @@
       "saved": "Settings saved.",
       "current": "Current account",
       "demo": "Account numbers ending in 0000 simulate a bounced debit (NSF).",
-      "payFrequencyHelp": "Each person has their own pay frequency; change it on their profile."
+      "payFrequencyHelp": "Each person has their own pay frequency; change it on their profile.",
+      "dental": {
+        "title": "Year-end slips",
+        "legend": "Dental benefits you offer (T4 box 45)",
+        "help": "CRA needs this on every T4. Choose the dental insurance or coverage your employees could get on December 31, even if some of them turned it down.",
+        "exceptions": "If some employees couldn't get it (for example, during a waiting period), change box 45 on their slips when you file.",
+        "save": "Save dental benefits",
+        "codes": {
+          "1": "No dental insurance or coverage offered",
+          "2": "Employee only",
+          "3": "Employee, spouse and dependent children",
+          "4": "Employee and spouse",
+          "5": "Employee and dependent children"
+        }
+      }
     },
     "employees": {
       "title": "Employees and contractors",
@@ -589,7 +603,8 @@
           "28": "28 Exempt",
           "bn": "Account no. (box 013)",
           "048": "048 Fees",
-          "required": "Slip needed"
+          "required": "Slip needed",
+          "45": "45 Dental"
         },
         "yes": "Yes",
         "no": "No",
@@ -599,12 +614,15 @@
         },
         "notes": {
           "prep": "This is a preparation report: it doesn't file anything. Enter these figures in your CRA filing (Internet file transfer or CRA's web forms).",
-          "boxes": "Every T4 also needs box 10, province of employment ({province}), and box 45, employer-offered dental benefits. Choose the box 45 code when you file.",
+          "boxes": "Every T4 also needs box 10, province of employment ({province}).",
           "sin": "SINs are masked here. Use each person's full SIN from their TD1 when you file.",
           "caps": "Box 24 stops at the {year} maximum insurable earnings ({mie}) and box 26 at the second CPP earnings ceiling ({yampe}).",
           "scheduled": "Line 82 includes {amount} of remittances that are scheduled and go to CRA by their due dates.",
           "t4a": "Contractors need a T4A when their fees for the year are more than $500 (box 048).",
-          "noContractors": "No contractors were paid this year, so there are no T4A slips."
+          "noContractors": "No contractors were paid this year, so there are no T4A slips.",
+          "box45": "Box 45 (dental benefits) on every T4: code {code}, {label}.",
+          "box45Missing": "Box 45 (dental benefits) isn't set. CRA needs it on every T4.",
+          "box45Link": "Choose it in Payroll settings"
         }
       }
     },
@@ -714,6 +732,7 @@
     "employeeUpdated": "Changes saved.",
     "deactivated": "Marked as inactive. Their history is kept.",
     "reactivated": "Back on payroll.",
-    "employeeDeleted": "Deleted."
+    "employeeDeleted": "Deleted.",
+    "dental": "Dental benefits saved."
   }
 }
