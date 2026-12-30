@@ -1,5 +1,5 @@
 import { recordAudit, type PayFrequency } from "@payroll/db";
-import { Money } from "@payroll/payroll-engine";
+import { Money, ratesForPayDate, SUPPORTED_YEARS } from "@payroll/payroll-engine";
 import type { ServiceContext } from "./context";
 
 const m = (x: { toString(): string } | null | undefined) => Money.of(x ? x.toString() : "0");
@@ -180,4 +180,102 @@ export async function recordReportExport(ctx: ServiceContext, report: string, fo
     companyId: ctx.companyId, actorId: ctx.actorId, actorIp: ctx.actorIp ?? null,
     action: "report.exported", entityType: "Report", entityId: report, changes: { after: { format, ...filters } },
   });
+}
+
+/** CRA: a T4A is needed when fees for services (box 048) are more than $500 in the year. */
+export const T4A_THRESHOLD = "500";
+
+/**
+ * Year-end T4 and T4A figures from paid pay runs in the calendar year: one slip per employee
+ * (boxes 14–28) and per contractor (box 048), and the T4 Summary lines, including what was
+ * remitted for the year (line 82) against the deductions reported (line 80). A preparation report:
+ * filing itself happens with CRA. Returns null for a year we have no CRA rates for.
+ */
+export async function yearEndSlips(ctx: ServiceContext, year: number) {
+  if (!SUPPORTED_YEARS.includes(year)) return null;
+  const rates = ratesForPayDate(`${year}-12-31`);
+  const [stubs, rems] = await Promise.all([
+    ctx.tdb.payStub.findMany({
+      where: { payRun: { status: "PAID", payDate: yearRange(year) } },
+      orderBy: { employeeName: "asc" },
+      include: { employee: { select: { sinLast4: true, businessNumber: true, cppExempt: true, eiExempt: true } } },
+    }),
+    ctx.tdb.remittance.findMany({ where: { periodMonth: { startsWith: `${year}-` } } }),
+  ]);
+
+  type T4 = {
+    employeeId: string; name: string; sinLast4: string | null; cppExempt: boolean; eiExempt: boolean; pays: number;
+    box14: Money; box16: Money; box16A: Money; box18: Money; box22: Money; pensionable: Money; insurable: Money;
+    employerCpp: Money; employerCpp2: Money; employerEi: Money;
+  };
+  type T4A = { employeeId: string; name: string; businessNumber: string | null; sinLast4: string | null; payments: number; box048: Money; box022: Money };
+  const t4 = new Map<string, T4>();
+  const t4a = new Map<string, T4A>();
+  for (const s of stubs) {
+    if (s.workerType === "CONTRACTOR") {
+      const r = t4a.get(s.employeeId) ?? { employeeId: s.employeeId, name: s.employeeName, businessNumber: s.employee.businessNumber, sinLast4: s.employee.sinLast4, payments: 0, box048: Money.zero(), box022: Money.zero() };
+      r.name = s.employeeName;
+      r.payments++;
+      r.box048 = r.box048.plus(m(s.gross));
+      r.box022 = r.box022.plus(m(s.federalTax)).plus(m(s.provincialTax));
+      t4a.set(s.employeeId, r);
+      continue;
+    }
+    const r = t4.get(s.employeeId) ?? {
+      employeeId: s.employeeId, name: s.employeeName, sinLast4: s.employee.sinLast4, cppExempt: s.employee.cppExempt, eiExempt: s.employee.eiExempt, pays: 0,
+      box14: Money.zero(), box16: Money.zero(), box16A: Money.zero(), box18: Money.zero(), box22: Money.zero(), pensionable: Money.zero(), insurable: Money.zero(),
+      employerCpp: Money.zero(), employerCpp2: Money.zero(), employerEi: Money.zero(),
+    };
+    r.name = s.employeeName;
+    r.pays++;
+    r.box14 = r.box14.plus(m(s.gross));
+    r.box16 = r.box16.plus(m(s.cpp));
+    r.box16A = r.box16A.plus(m(s.cpp2));
+    r.box18 = r.box18.plus(m(s.ei));
+    r.box22 = r.box22.plus(m(s.federalTax)).plus(m(s.provincialTax));
+    r.pensionable = r.pensionable.plus(m(s.pensionable));
+    r.insurable = r.insurable.plus(m(s.insurable));
+    r.employerCpp = r.employerCpp.plus(m(s.employerCpp));
+    r.employerCpp2 = r.employerCpp2.plus(m(s.employerCpp2));
+    r.employerEi = r.employerEi.plus(m(s.employerEi));
+    t4.set(s.employeeId, r);
+  }
+
+  const slips = [...t4.values()].map((r) => ({
+    ...r,
+    // Box 24 stops at the year's maximum insurable earnings, box 26 at the second earnings ceiling
+    // (YAMPE). Both are left blank for someone exempt from EI or CPP, with box 28 marked.
+    box24: r.eiExempt ? null : r.insurable.min(rates.ei.maxInsurableEarnings),
+    box26: r.cppExempt ? null : r.pensionable.min(rates.cpp.yampe),
+  }));
+  const total = (k: "box14" | "box16" | "box16A" | "box18" | "box22" | "employerCpp" | "employerCpp2" | "employerEi") =>
+    slips.reduce((a, r) => a.plus(r[k]), Money.zero());
+  const line80 = Money.sum([total("box16"), total("box16A"), total("employerCpp"), total("employerCpp2"), total("box18"), total("employerEi"), total("box22")].map((x) => x.toFixed2()));
+  const remitted = rems.filter((r) => r.status === "PAID").reduce((a, r) => a.plus(m(r.amount)), Money.zero());
+  const scheduled = rems.filter((r) => r.status !== "PAID").reduce((a, r) => a.plus(m(r.amount)), Money.zero());
+  const contractors = [...t4a.values()].map((r) => ({ ...r, slipRequired: r.box048.gt(T4A_THRESHOLD) || !r.box022.isZero() }));
+  const required = contractors.filter((c) => c.slipRequired);
+
+  return {
+    year,
+    /** Slips and summaries are due the last day of February. */
+    deadline: new Date(Date.UTC(year + 1, 2, 0)),
+    maximums: { insurable: Money.of(rates.ei.maxInsurableEarnings), pensionable: Money.of(rates.cpp.yampe) },
+    t4: slips,
+    t4Summary: {
+      slips: slips.length,
+      box14: total("box14"), box16: total("box16"), box16A: total("box16A"), box27: total("employerCpp"), box27A: total("employerCpp2"),
+      box18: total("box18"), box19: total("employerEi"), box22: total("box22"),
+      /** Line 82: every remittance for the year's pay, sent or still scheduled (sent by its due date). */
+      line80, line82: remitted.plus(scheduled), scheduled,
+      /** positive: balance owing (line 86); negative: overpayment (line 84) */
+      difference: line80.minus(remitted.plus(scheduled)),
+    },
+    t4a: contractors,
+    t4aSummary: {
+      slips: required.length,
+      box048: required.reduce((a, r) => a.plus(r.box048), Money.zero()),
+      box022: required.reduce((a, r) => a.plus(r.box022), Money.zero()),
+    },
+  };
 }

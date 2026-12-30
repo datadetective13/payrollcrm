@@ -4,8 +4,9 @@ import { createPrismaClient, tenantDb } from "@payroll/db";
 import { FakePaymentsProvider } from "@payroll/payments";
 import {
   approvePayRun, createDraftPayRun, createEmployee, getPayRun, payPeriodRegister, processFunding, recordReportExport,
-  reportPayRuns, reportYears, updatePayrollSettings, type ServiceContext,
+  reportPayRuns, reportYears, updatePayrollSettings, yearEndSlips, type ServiceContext,
 } from "../src";
+import { Money } from "@payroll/payroll-engine";
 
 const db = createPrismaClient(process.env["DATABASE_URL"]!);
 const actorId = randomUUID();
@@ -113,5 +114,63 @@ describe("pay period register", () => {
     await recordReportExport(mine, "register", "csv", { run: theirs.id });
     const audit = await mine.tdb.auditEvent.findFirst({ where: { action: "report.exported" } });
     expect(audit?.entityId).toBe("register");
+  });
+});
+
+describe("year-end T4 and T4A", () => {
+  it("adds up each employee's boxes, caps boxes 24 and 26, and reconciles the T4 Summary with remittances", async () => {
+    const ctx = await newCompany();
+    const ana = await createEmployee(ctx, { firstName: "Ana", lastName: "Silva", startDate: "2026-01-05", payType: "SALARY", payRate: "78000", sin: "130 692 544", ...bank });
+    const ben = await createEmployee(ctx, { firstName: "Ben", lastName: "Tremblay", startDate: "2026-01-05", payType: "HOURLY", payRate: "25", sin: "123 456 782", ...bank });
+    const olivia = await createEmployee(ctx, { workerType: "CONTRACTOR", firstName: "Olivia", lastName: "Chen", startDate: "2026-01-05", payType: "FIXED", payRate: "850", paymentMethod: "CHEQUE", businessNumber: "812345678RT0001" });
+    const sam = await createEmployee(ctx, { workerType: "CONTRACTOR", firstName: "Sam", lastName: "Small", startDate: "2026-01-05", payType: "FIXED", payRate: "400", paymentMethod: "CHEQUE" });
+    // Ana gets a big bonus so her earnings pass both the EI and the CPP2 ceilings.
+    const first = await createDraftPayRun(ctx, { ...runs[0]!, lines: [{ employeeId: ana.id, bonus: "90000" }, { employeeId: ben.id, hours: "80" }, { employeeId: olivia.id }, { employeeId: sam.id }] });
+    await pay(ctx, first.id);
+    const second = await createDraftPayRun(ctx, { ...runs[1]!, lines: [{ employeeId: ana.id }, { employeeId: ben.id, hours: "70" }, { employeeId: olivia.id }] });
+    await pay(ctx, second.id);
+    await createDraftPayRun(ctx, { payDate: "2026-07-10", periodStart: "2026-06-21", periodEnd: "2026-07-04", lines: [{ employeeId: ana.id }] }); // draft: left out
+
+    const y = (await yearEndSlips(ctx, 2026))!;
+    const [r1, r2] = [(await getPayRun(ctx, first.id))!, (await getPayRun(ctx, second.id))!];
+    const stubs = [...r1.stubs, ...r2.stubs];
+    const sumOf = (id: string, f: (s: (typeof stubs)[number]) => string) => Money.sum(stubs.filter((s) => s.employeeId === id).map(f)).toFixed2();
+
+    expect(y.t4.map((t) => t.name)).toEqual(["Ana Silva", "Ben Tremblay"]);
+    const a = y.t4.find((t) => t.employeeId === ana.id)!;
+    const b = y.t4.find((t) => t.employeeId === ben.id)!;
+    expect(a.box14.toFixed2()).toBe(sumOf(ana.id, (s) => s.gross.toString()));
+    expect(a.box16.toFixed2()).toBe(sumOf(ana.id, (s) => s.cpp.toString()));
+    expect(a.box16A.gt(0)).toBe(true); // past the first ceiling
+    expect(a.box22.toFixed2()).toBe(sumOf(ana.id, (s) => Money.of(s.federalTax.toString()).plus(s.provincialTax.toString()).toFixed2()));
+    expect(a.box24!.toFixed2()).toBe("68900.00"); // 2026 maximum insurable earnings
+    expect(a.box26!.toFixed2()).toBe("85000.00"); // 2026 YAMPE
+    expect(b.box24!.toFixed2()).toBe(b.box14.toFixed2()); // under both ceilings: all of it
+    expect(b.box26!.toFixed2()).toBe(b.box14.toFixed2());
+
+    const sum = y.t4Summary;
+    expect(sum.slips).toBe(2);
+    expect(sum.box14.toFixed2()).toBe(a.box14.plus(b.box14).toFixed2());
+    // Line 80 is everything withheld plus the employer's share: exactly what was remitted.
+    expect(sum.line80.toFixed2()).toBe(Money.of(r1.totalRemittance.toString()).plus(r2.totalRemittance.toString()).toFixed2());
+    expect(sum.line82.toFixed2()).toBe(sum.line80.toFixed2());
+    expect(sum.difference.isZero()).toBe(true);
+    expect(sum.scheduled.toFixed2()).toBe(sum.line82.toFixed2()); // nothing sent yet in tests
+
+    // Contractors: T4A box 048 when fees are over $500.
+    const o = y.t4a.find((c) => c.employeeId === olivia.id)!;
+    const s = y.t4a.find((c) => c.employeeId === sam.id)!;
+    expect([o.box048.toFixed2(), o.slipRequired, o.businessNumber]).toEqual(["1700.00", true, "812345678RT0001"]);
+    expect([s.box048.toFixed2(), s.slipRequired]).toEqual(["400.00", false]);
+    expect([y.t4aSummary.slips, y.t4aSummary.box048.toFixed2()]).toEqual([1, "1700.00"]);
+    expect(y.deadline.toISOString().slice(0, 10)).toBe("2027-02-28");
+  });
+
+  it("an empty year has no slips; a year without CRA rates isn't supported", async () => {
+    const ctx = await newCompany();
+    const y = (await yearEndSlips(ctx, 2027))!;
+    expect([y.t4.length, y.t4a.length, y.t4Summary.line80.toFixed2()]).toEqual([0, 0, "0.00"]);
+    expect(y.deadline.toISOString().slice(0, 10)).toBe("2028-02-29"); // leap year
+    expect(await yearEndSlips(ctx, 2019)).toBeNull();
   });
 });

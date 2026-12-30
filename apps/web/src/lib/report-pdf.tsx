@@ -23,17 +23,20 @@ const s = StyleSheet.create({
 });
 
 /** Names get the room; numbers share the rest. */
-const flex = (k: ColumnKind, i: number) => (i === 0 ? 1.6 : k === "count" ? 0.45 : k === "hours" ? 0.8 : k === "text" ? 0.9 : 1.05);
+const flex = (c: { kind: ColumnKind; width?: number }, i: number) =>
+  c.width ?? (i === 0 ? 1.6 : c.kind === "count" ? 0.45 : c.kind === "hours" ? 0.8 : c.kind === "text" ? 0.9 : 1.05);
+/** Tables this short move to the next page whole rather than leave their heading behind. */
+const KEEP_TOGETHER = 20;
 /** Past this many columns a landscape page can't fit "$1,234,567.89" in bold: print plain numbers. */
 const WIDE = 12;
 
 function Table({ t, lang, size }: { t: ReportTable; lang: string; size: number }) {
   const plain = t.columns.length > WIDE;
   const text = (j: number, v: string | null) => cellText(t.columns[j]!.kind, v, lang, plain);
-  const col = (i: number) => [s.cell, { flex: flex(t.columns[i]!.kind, i), textAlign: alignRight(t.columns[i]!.kind) ? ("right" as const) : ("left" as const) }];
+  const col = (i: number) => [s.cell, { flex: flex(t.columns[i]!, i), textAlign: alignRight(t.columns[i]!.kind) ? ("right" as const) : ("left" as const) }];
   return (
-    <View>
-      {t.title && <Text style={s.tableTitle}>{t.title}</Text>}
+    <View wrap={t.rows.length > KEEP_TOGETHER}>
+      {t.title && <Text style={s.tableTitle} minPresenceAhead={40}>{t.title}</Text>}
       <View style={[s.table, { fontSize: size }, t.title ? { marginTop: 0 } : {}]}>
         {/* The header repeats on every page the table runs onto. */}
         <View style={s.th} fixed>{t.columns.map((c, i) => <Text key={i} style={col(i)}>{c.label}</Text>)}</View>

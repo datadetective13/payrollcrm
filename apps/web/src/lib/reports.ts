@@ -2,17 +2,17 @@ import "server-only";
 import type { Company, PayFrequency } from "@payroll/db";
 import {
   contractorPayments, PAY_FREQUENCIES, payPeriodRegister, payrollRegister, remittanceSummary, reportPayRuns, reportYears,
-  type ServiceContext,
+  yearEndSlips, type ServiceContext,
 } from "@payroll/service";
 import { Money } from "@payroll/payroll-engine";
 import { fmt, type Dictionary } from "@/app/[lang]/dictionaries";
-import { date, isoDate } from "./format";
+import { date, isoDate, money } from "./format";
 import type { Cell, ReportColumn, ReportTable } from "./report-format";
 
 export { alignRight, cellText, reportCsv } from "./report-format";
 export type { Cell, ColumnKind, ReportColumn, ReportTable } from "./report-format";
 
-export const REPORT_KEYS = ["register", "annual", "remittances", "contractors"] as const;
+export const REPORT_KEYS = ["register", "annual", "yearend", "remittances", "contractors"] as const;
 export type ReportKey = (typeof REPORT_KEYS)[number];
 export const isReportKey = (k: string): k is ReportKey => (REPORT_KEYS as readonly string[]).includes(k);
 
@@ -129,6 +129,66 @@ export async function buildReport(
 
   const query = { year: String(year) };
   base.lines.push(`${t.year}: ${year}`);
+
+  if (key === "yearend") {
+    const ye = t.ye;
+    const y = await yearEndSlips(ctx, year);
+    const fileName = `t4-t4a-${year}`;
+    if (!y) return { ...base, error: fmt(ye.unsupported, { year: String(year) }), query, fileName, filters };
+    const sin = (last4: string | null) => (last4 ? `•••-••${last4.slice(0, 1)}-${last4.slice(1)}` : null);
+    const sum = y.t4Summary;
+    if (company.craPayrollAccount) base.lines.push(`${ye.account}: ${company.craPayrollAccount}`);
+    base.lines.push(fmt(ye.deadline, { date: date(lang, y.deadline) }), fmt(ye.slipCount, { n: String(sum.slips) }));
+    base.notes.push(
+      ye.notes.prep, fmt(ye.notes.boxes, { province: company.province }), ye.notes.sin,
+      fmt(ye.notes.caps, { year: String(year), mie: money(lang, y.maximums.insurable.toFixed2()), yampe: money(lang, y.maximums.pensionable.toFixed2()) }),
+    );
+    if (!sum.scheduled.isZero()) base.notes.push(fmt(ye.notes.scheduled, { amount: money(lang, sum.scheduled.toFixed2()) }));
+
+    const summaryCols: ReportColumn[] = [{ label: ye.line, kind: "text", width: 0.5 }, { label: ye.description, kind: "text", width: 4 }, { label: ye.amount, kind: "money", width: 1.2 }];
+    const line = (n: keyof typeof ye.lines, v: { toFixed2(): string }): Cell[] => [n, ye.lines[n], amt(v)];
+    const diff = sum.difference;
+    base.tables.push({
+      title: ye.t4Summary,
+      columns: summaryCols,
+      rows: [
+        line("14", sum.box14), line("16", sum.box16), line("16A", sum.box16A), line("27", sum.box27), line("27A", sum.box27A),
+        line("18", sum.box18), line("19", sum.box19), line("22", sum.box22), line("80", sum.line80), line("82", sum.line82),
+        // Line 86 when more was owed than remitted, 84 when CRA got too much; normally zero.
+        diff.isZero() ? ["", ye.lines.diff, amt(diff)] : diff.gt(0) ? line("86", diff) : line("84", diff.times(-1)),
+      ],
+    });
+    base.tables.push({
+      title: ye.t4Slips,
+      columns: [
+        { label: t.name, kind: "text" }, { label: ye.boxes.sin, kind: "text" }, { label: ye.boxes["14"], kind: "money" }, { label: ye.boxes["16"], kind: "money" },
+        { label: ye.boxes["16A"], kind: "money" }, { label: ye.boxes["18"], kind: "money" }, { label: ye.boxes["22"], kind: "money" },
+        { label: ye.boxes["24"], kind: "money" }, { label: ye.boxes["26"], kind: "money" }, { label: ye.boxes["28"], kind: "text" },
+      ],
+      rows: y.t4.map((r) => [
+        r.name, sin(r.sinLast4), amt(r.box14), amt(r.box16), amt(r.box16A), amt(r.box18), amt(r.box22),
+        r.box24 ? amt(r.box24) : null, r.box26 ? amt(r.box26) : null,
+        [r.cppExempt ? ye.exempt.cpp : "", r.eiExempt ? ye.exempt.ei : ""].filter(Boolean).join(", ") || null,
+      ]),
+      total: [dict.company.common.total, null, amt(sum.box14), amt(sum.box16), amt(sum.box16A), amt(sum.box18), amt(sum.box22), null, null, null],
+    });
+    if (y.t4a.length === 0) {
+      base.notes.push(ye.notes.noContractors);
+    } else {
+      base.notes.push(ye.notes.t4a);
+      base.lines.push(fmt(ye.slipCountT4a, { n: String(y.t4aSummary.slips) }));
+      base.tables.push({ title: ye.t4aSummary, columns: summaryCols, rows: [line("048", y.t4aSummary.box048), line("022", y.t4aSummary.box022)] });
+      base.tables.push({
+        title: ye.t4aSlips,
+        columns: [
+          { label: t.name, kind: "text" }, { label: ye.boxes.bn, kind: "text" }, { label: ye.boxes.sin, kind: "text" },
+          { label: ye.boxes["048"], kind: "money" }, { label: ye.boxes.required, kind: "text" },
+        ],
+        rows: y.t4a.map((c) => [c.name, c.businessNumber, sin(c.sinLast4), amt(c.box048), c.slipRequired ? ye.yes : ye.no]),
+      });
+    }
+    return { ...base, query, fileName, filters };
+  }
 
   if (key === "annual") {
     const rows = await payrollRegister(ctx, year);

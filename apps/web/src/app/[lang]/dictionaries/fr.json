@@ -497,6 +497,10 @@
         "contractors": {
           "title": "Paiements aux entrepreneurs",
           "help": "Ce que chaque entrepreneur a reçu dans l'année : la base des feuillets T4A."
+        },
+        "yearend": {
+          "title": "Sommaire T4 et T4A de fin d'année",
+          "help": "Chaque case du T4 de chaque employé et du T4A de chaque entrepreneur, et le Sommaire T4 comparé aux versements. Pour produire auprès de l'ARC."
         }
       },
       "byRun": "Par paie",
@@ -542,7 +546,67 @@
       "page": "Page {n} de {total}",
       "periodStart": "Début de période",
       "periodEnd": "Fin de période",
-      "amountsCad": "Montants en dollars canadiens."
+      "amountsCad": "Montants en dollars canadiens.",
+      "ye": {
+        "deadline": "Produisez auprès de l'ARC et remettez les feuillets à chaque personne au plus tard le {date}.",
+        "account": "Numéro de compte de retenues",
+        "unsupported": "Payroll CRM n'a pas encore les taux de l'ARC pour {year}.",
+        "t4Summary": "Sommaire T4",
+        "t4Slips": "Feuillets T4",
+        "t4aSummary": "Sommaire T4A",
+        "t4aSlips": "Feuillets T4A",
+        "line": "Ligne",
+        "description": "Description",
+        "amount": "Montant",
+        "slipCount": "Nombre de feuillets T4 (ligne 88) : {n}",
+        "slipCountT4a": "Nombre de feuillets T4A (ligne 88) : {n}",
+        "lines": {
+          "14": "Revenus d'emploi",
+          "16": "Cotisations de l'employé au RPC",
+          "16A": "Deuxièmes cotisations de l'employé au RPC",
+          "27": "Cotisations de l'employeur au RPC",
+          "27A": "Deuxièmes cotisations de l'employeur au RPC",
+          "18": "Cotisations de l'employé à l'AE",
+          "19": "Cotisations de l'employeur à l'AE",
+          "22": "Impôt sur le revenu retenu",
+          "80": "Total des retenues déclarées",
+          "82": "Versements",
+          "84": "Paiement en trop",
+          "86": "Solde dû",
+          "diff": "Écart",
+          "048": "Honoraires pour services",
+          "022": "Impôt sur le revenu retenu"
+        },
+        "boxes": {
+          "sin": "NAS (case 12)",
+          "14": "14 Revenus",
+          "16": "16 RPC",
+          "16A": "16A RPC2",
+          "18": "18 AE",
+          "22": "22 Impôt",
+          "24": "24 Gains AE",
+          "26": "26 Gains RPC",
+          "28": "28 Exempt",
+          "bn": "N° de compte (case 013)",
+          "048": "048 Honoraires",
+          "required": "Feuillet requis"
+        },
+        "yes": "Oui",
+        "no": "Non",
+        "exempt": {
+          "cpp": "RPC",
+          "ei": "AE"
+        },
+        "notes": {
+          "prep": "Ce rapport sert à la préparation : il ne produit rien. Saisissez ces montants dans votre déclaration à l'ARC (transfert de fichiers par Internet ou formulaires Web de l'ARC).",
+          "boxes": "Chaque T4 doit aussi indiquer la case 10, province d'emploi ({province}), et la case 45, prestations dentaires offertes par l'employeur. Choisissez le code de la case 45 au moment de produire.",
+          "sin": "Les NAS sont masqués ici. Utilisez le NAS complet du TD1 de chaque personne pour produire.",
+          "caps": "La case 24 s'arrête au maximum de la rémunération assurable de {year} ({mie}) et la case 26 au deuxième plafond des gains du RPC ({yampe}).",
+          "scheduled": "La ligne 82 comprend {amount} de versements prévus, envoyés à l'ARC à leur date d'échéance.",
+          "t4a": "Un entrepreneur doit recevoir un T4A lorsque ses honoraires de l'année dépassent 500 $ (case 048).",
+          "noContractors": "Aucun entrepreneur n'a été payé cette année : il n'y a pas de feuillet T4A."
+        }
+      }
     },
     "details": {
       "title": "Renseignements sur l'entreprise",

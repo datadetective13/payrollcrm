@@ -5,7 +5,8 @@ import { date, money, monthShort } from "./format";
  * "2026-12-25", months "2026-12". Screen and PDF format them by column kind.
  */
 export type ColumnKind = "text" | "money" | "count" | "hours" | "date" | "month";
-export type ReportColumn = { label: string; kind: ColumnKind };
+/** `width`: relative print width, when the default for the kind doesn't suit (short codes, long descriptions). */
+export type ReportColumn = { label: string; kind: ColumnKind; width?: number };
 export type Cell = string | null;
 export type ReportTable = { title?: string; columns: ReportColumn[]; rows: Cell[][]; total?: Cell[] };
 
@@ -36,9 +37,9 @@ export function reportCsv(r: { tables: ReportTable[] }): string {
   const text = (v: string) => (/^[=+\-@\t\r]/.test(v) ? `'${v}` : v);
   const line = (cells: Cell[], cols: ReportColumn[]) =>
     cells.map((c, i) => esc(c === null ? "" : cols[i]!.kind === "text" ? text(c) : c)).join(",");
-  const blocks = r.tables.map((tb, i) => {
+  const blocks = r.tables.map((tb) => {
     const out: string[] = [];
-    if (i > 0 && tb.title) out.push(esc(tb.title));
+    if (r.tables.length > 1 && tb.title) out.push(esc(tb.title)); // several tables: label each
     out.push(tb.columns.map((c) => esc(c.label)).join(","));
     for (const row of tb.rows) out.push(line(row, tb.columns));
     if (tb.total) out.push(line(tb.total, tb.columns));

@@ -497,6 +497,10 @@
         "contractors": {
           "title": "Contractor payments",
           "help": "What each contractor was paid in the year: the basis for T4A slips."
+        },
+        "yearend": {
+          "title": "Year-end T4 and T4A summary",
+          "help": "Every box for each employee's T4 and each contractor's T4A, and the T4 Summary checked against what was remitted. Use it to file with CRA."
         }
       },
       "byRun": "By pay run",
@@ -542,7 +546,67 @@
       "page": "Page {n} of {total}",
       "periodStart": "Period start",
       "periodEnd": "Period end",
-      "amountsCad": "Amounts in Canadian dollars."
+      "amountsCad": "Amounts in Canadian dollars.",
+      "ye": {
+        "deadline": "File with CRA and give each person their slips by {date}.",
+        "account": "Payroll account number",
+        "unsupported": "There are no CRA rates for {year} in Payroll CRM yet.",
+        "t4Summary": "T4 Summary",
+        "t4Slips": "T4 slips",
+        "t4aSummary": "T4A Summary",
+        "t4aSlips": "T4A slips",
+        "line": "Line",
+        "description": "Description",
+        "amount": "Amount",
+        "slipCount": "Number of T4 slips (line 88): {n}",
+        "slipCountT4a": "Number of T4A slips (line 88): {n}",
+        "lines": {
+          "14": "Employment income",
+          "16": "Employees' CPP contributions",
+          "16A": "Employees' second CPP contributions",
+          "27": "Employer's CPP contributions",
+          "27A": "Employer's second CPP contributions",
+          "18": "Employees' EI premiums",
+          "19": "Employer's EI premiums",
+          "22": "Income tax deducted",
+          "80": "Total deductions reported",
+          "82": "Remittances",
+          "84": "Overpayment",
+          "86": "Balance due",
+          "diff": "Difference",
+          "048": "Fees for services",
+          "022": "Income tax deducted"
+        },
+        "boxes": {
+          "sin": "SIN (box 12)",
+          "14": "14 Income",
+          "16": "16 CPP",
+          "16A": "16A CPP2",
+          "18": "18 EI",
+          "22": "22 Tax",
+          "24": "24 EI earnings",
+          "26": "26 CPP earnings",
+          "28": "28 Exempt",
+          "bn": "Account no. (box 013)",
+          "048": "048 Fees",
+          "required": "Slip needed"
+        },
+        "yes": "Yes",
+        "no": "No",
+        "exempt": {
+          "cpp": "CPP",
+          "ei": "EI"
+        },
+        "notes": {
+          "prep": "This is a preparation report: it doesn't file anything. Enter these figures in your CRA filing (Internet file transfer or CRA's web forms).",
+          "boxes": "Every T4 also needs box 10, province of employment ({province}), and box 45, employer-offered dental benefits. Choose the box 45 code when you file.",
+          "sin": "SINs are masked here. Use each person's full SIN from their TD1 when you file.",
+          "caps": "Box 24 stops at the {year} maximum insurable earnings ({mie}) and box 26 at the second CPP earnings ceiling ({yampe}).",
+          "scheduled": "Line 82 includes {amount} of remittances that are scheduled and go to CRA by their due dates.",
+          "t4a": "Contractors need a T4A when their fees for the year are more than $500 (box 048).",
+          "noContractors": "No contractors were paid this year, so there are no T4A slips."
+        }
+      }
     },
     "details": {
       "title": "Company details",
