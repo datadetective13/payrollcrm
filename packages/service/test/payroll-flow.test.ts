@@ -57,9 +57,9 @@ describe("employees", () => {
     const ctx = await newCompany();
     const e = await createEmployee(ctx, employee());
     expect(e.sinEncrypted).not.toContain("130692544");
-    expect(decryptField(e.sinEncrypted)).toBe("130692544");
+    expect(decryptField(e.sinEncrypted!)).toBe("130692544");
     expect(e.sinLast4).toBe("2544");
-    expect(decryptField(e.bankAccountEncrypted)).toBe("1234567");
+    expect(decryptField(e.bankAccountEncrypted!)).toBe("1234567");
     const audit = await ctx.tdb.auditEvent.findFirst({ where: { entityId: e.id } });
     expect(JSON.stringify(audit?.changes)).not.toContain("130692544");
   });

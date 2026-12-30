@@ -99,6 +99,11 @@ r = await submitForm(`${companyPath}/settings`, "Save", { craPayrollAccount: "12
 check("invalid CRA account rejected with a message", r.status === 200 && r.text.includes("123456789RP0001"));
 r = await submitForm(`${companyPath}/settings`, "Save", { craPayrollAccount: "123456789RP0001", bankInstitution: "001", bankTransit: "12345", bankAccount: "7654321", padAccepted: "on", padSignerName: "Demo Owner", payFrequency: "BIWEEKLY" });
 check("payroll settings saved", r.status === 303, `${r.status} ${r.location}`);
+r = await submitForm(`${companyPath}/settings`, "Save company details", { postalCode: "x1", addressLine1: "212 Maple Street", city: "Toronto" });
+check("bad postal code rejected", r.status === 200 && r.text.includes("postal code like"));
+r = await submitForm(`${companyPath}/settings`, "Save company details", { legalName: "Maple Bakery Inc.", addressLine1: "212 Maple Street", addressLine2: "Unit 4", city: "Toronto", postalCode: "m4m2t6", phone: "416-555-0142" });
+let overview = await get(companyPath);
+check("company details saved and shown on the overview", r.status === 303 && overview.text.includes("212 Maple Street, Unit 4") && overview.text.includes("Toronto, ON M4M 2T6") && overview.text.includes("123456789RP0001"));
 
 // 4. Sample employees + one added by hand (with a bad SIN first)
 r = await submitForm(companyPath, "Add sample employees");
@@ -110,19 +115,31 @@ r = await submitForm(`${companyPath}/employees/new`, "Save employee", { ...newEm
 const employees = await get(`${companyPath}/employees`);
 check("employee added; SIN and bank masked in the list", r.status === 303 && employees.text.includes("Eve Nguyen") && !employees.text.includes("130692544") && !employees.text.includes("3141592"));
 
+// 4b. A contractor paid by cheque, an edit, and a delete of someone added by mistake
+r = await submitForm(`${companyPath}/employees/new`, "Save employee", { workerType: "CONTRACTOR", firstName: "Olivia", lastName: "Chen", startDate: "2026-01-05", payType: "FIXED", payRate: "850", paymentMethod: "CHEQUE", businessNumber: "812345678RT0001" });
+check("contractor added without SIN or bank (cheque)", r.status === 303, r.location ?? String(r.status));
+const eveId = /href="[^"]*\/employees\/([0-9a-f-]{36})"[^>]*>(?:(?!<\/a>)[\s\S])*Eve Nguyen/.exec((await get(`${companyPath}/employees`)).text)?.[1];
+r = await submitForm(`${companyPath}/employees/${eveId}/edit`, "Save changes", { payRate: "63000" });
+const eve = await get(`${companyPath}/employees/${eveId}`);
+check("employee edited; SIN and bank kept", r.status === 303 && eve.text.includes("$63,000.00") && eve.text.includes("2-544") && eve.text.includes("1592"));
+await submitForm(`${companyPath}/employees/new`, "Save employee", { firstName: "Typo", lastName: "Person", startDate: "2026-02-02", payType: "SALARY", payRate: "1000", sin: "193 456 787", paymentMethod: "CASH" });
+const typoId = /href="[^"]*\/employees\/([0-9a-f-]{36})"[^>]*>(?:(?!<\/a>)[\s\S])*Typo Person/.exec((await get(`${companyPath}/employees`)).text)?.[1];
+r = await submitForm(`${companyPath}/employees/${typoId}`, "Delete permanently");
+check("someone never paid can be deleted", r.status === 303 && !(await get(`${companyPath}/employees?show=all`)).text.includes("Typo Person"));
+
 // 5. Pay run: calculate (draft) → approve → simulate bank
 r = await submitForm(`${companyPath}/payruns/new`, "Calculate", { payDate: "2026-12-24", periodStart: "2026-12-06", periodEnd: "2026-12-19" });
 const runPath = r.location?.split("?")[0];
 check("draft pay run calculated", r.status === 303 && /\/payruns\/[0-9a-f-]+$/.test(runPath ?? "") && (r.location ?? "").endsWith("?done=calculated"), r.location ?? String(r.status));
 let run = await get(runPath);
-check("draft shows all 5 employees and isn't paid", ["Ana Silva", "Ben Tremblay", "Chloé Martin", "Dev Patel", "Eve Nguyen"].every((n) => run.text.includes(n)) && run.text.includes("Draft"));
+check("draft shows all 5 employees and the contractor, and isn't paid", ["Ana Silva", "Ben Tremblay", "Chloé Martin", "Dev Patel", "Eve Nguyen", "Olivia Chen"].every((n) => run.text.includes(n)) && run.text.includes("Draft") && run.text.includes("Paid by you (cheque or cash)"));
 r = await submitForm(runPath, "Approve payroll");
 run = await get(runPath);
 check("approved: employer debit pending", run.text.includes("Approved, waiting for funds") && run.text.includes("Debit from employer"));
 r = await submitForm(runPath, "Fast-forward to payday");
 run = await get(runPath);
 const deposits = (run.text.match(/>Deposit to employee/g) ?? []).length; // rendered HTML only, not the hydration payload
-check("paid: 5 deposits settled and CRA remittance due Jan 15", run.text.includes(">Paid<") && deposits === 5 && run.text.includes("Jan 15, 2027"), `deposits=${deposits}`);
+check("paid: 5 deposits settled (contractor by cheque) and CRA remittance due Jan 15", run.text.includes(">Paid<") && deposits === 5 && run.text.includes("Jan 15, 2027"), `deposits=${deposits}`);
 
 // 6. Paystub and reports
 const stubHref = /href="([^"]*\/stubs\/[0-9a-f-]+)"/.exec(run.text)?.[1];
@@ -130,8 +147,12 @@ const stub = await get(stubHref);
 check("paystub shows earnings, deductions, net, plain-language explanation and CRA factors", stub.text.includes("Statement of earnings") && stub.text.includes("Year to date") && stub.text.includes("Tax is worked out as if") && stub.text.includes("regular.federal.K2"));
 const fr = await get(stubHref.replace("/en/", "/fr/"));
 check("paystub in French", fr.text.includes("Relevé de paie") && fr.text.includes("Paie nette"));
+const all = await get(`${runPath}/payslips`);
+check("combined payslips: one per person, contractor gets a payment statement", (all.text.match(/>Statement of earnings</g) ?? []).length === 5 && (all.text.match(/>Payment statement</g) ?? []).length === 1 && all.text.includes("Paid by cheque") && all.text.includes("212 Maple Street"));
+r = await submitForm(`/en/app/c/${companyPath.split("/").pop()}/employees/${eveId}`, "Delete permanently").catch(() => ({ status: 0 }));
+check("someone who has been paid has no delete button", r.status === 0);
 const reports = await get(`${companyPath}/reports?year=2026`);
-check("reports: register lists employees, remittance for 2026-12", reports.text.includes("Dev Patel") && reports.text.includes("2026-12"));
+check("reports: register lists employees, PD7A row for 2026-12, contractor payments", reports.text.includes("Dev Patel") && reports.text.includes("2026-12") && reports.text.includes("Employees in last pay period") && reports.text.includes("Contractor payments") && reports.text.includes("812345678RT0001"));
 
 // 7. Demo company: 6 months of history and a dashboard with things to look at
 r = await submitForm("/en/app", "Create demo company");

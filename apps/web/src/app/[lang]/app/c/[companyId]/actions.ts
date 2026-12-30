@@ -2,8 +2,8 @@
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import {
-  approvePayRun, createDraftPayRun, createEmployee, deleteDraftPayRun, processFunding, updatePayrollSettings,
-  type EmployeeInput,
+  approvePayRun, createDraftPayRun, createEmployee, deactivateEmployee, deleteDraftPayRun, deleteEmployee, processFunding,
+  reactivateEmployee, updateCompanyDetails, updateEmployee, updatePayrollSettings, type EmployeeInput,
 } from "@payroll/service";
 import type { PayFrequency } from "@payroll/db";
 import { toActionError, type ActionState } from "@/lib/action-result";
@@ -32,17 +32,79 @@ export async function saveSettings(_: ActionState, f: FormData): Promise<ActionS
   redirect(`${base(f)}?done=settings`);
 }
 
+export async function saveCompanyDetails(_: ActionState, f: FormData): Promise<ActionState> {
+  const { ctx } = await companyContext(langOf(f), str(f, "companyId"), ROLES.manage);
+  try {
+    await updateCompanyDetails(ctx, {
+      legalName: str(f, "legalName"), tradeName: str(f, "tradeName"),
+      addressLine1: str(f, "addressLine1"), addressLine2: str(f, "addressLine2"), city: str(f, "city"), postalCode: str(f, "postalCode"),
+      phone: str(f, "phone"), contactEmail: str(f, "contactEmail"),
+    });
+  } catch (e) {
+    return toActionError(e);
+  }
+  revalidatePath(base(f), "layout");
+  redirect(`${base(f)}?done=details`);
+}
+
+const EMPLOYEE_KEYS = ["workerType", "firstName", "lastName", "email", "startDate", "endDate", "payType", "payRate", "defaultHours",
+  "payFrequency", "paymentMethod", "sin", "businessNumber", "bankInstitution", "bankTransit", "bankAccount",
+  "td1FederalClaim", "td1OntarioClaim", "additionalTax"] as const;
+const employeeInput = (f: FormData) => {
+  const input = Object.fromEntries(EMPLOYEE_KEYS.map((k) => [k, str(f, k)])) as Record<string, string>;
+  // Blank selects mean "use the default".
+  for (const k of ["workerType", "payFrequency", "paymentMethod"]) if (!input[k]) delete input[k];
+  return input as unknown as EmployeeInput;
+};
+
 export async function addEmployee(_: ActionState, f: FormData): Promise<ActionState> {
   const { ctx } = await companyContext(langOf(f), str(f, "companyId"), ROLES.manage);
-  const keys = ["firstName", "lastName", "email", "startDate", "payType", "payRate", "defaultHours", "sin",
-    "bankInstitution", "bankTransit", "bankAccount", "td1FederalClaim", "td1OntarioClaim", "additionalTax"] as const;
-  const input = Object.fromEntries(keys.map((k) => [k, str(f, k)])) as unknown as EmployeeInput;
   try {
-    await createEmployee(ctx, input);
+    await createEmployee(ctx, employeeInput(f));
   } catch (e) {
     return toActionError(e);
   }
   redirect(`${base(f)}/employees?done=employee`);
+}
+
+export async function editEmployee(_: ActionState, f: FormData): Promise<ActionState> {
+  const { ctx } = await companyContext(langOf(f), str(f, "companyId"), ROLES.manage);
+  try {
+    await updateEmployee(ctx, str(f, "employeeId"), employeeInput(f));
+  } catch (e) {
+    return toActionError(e);
+  }
+  redirect(`${base(f)}/employees/${str(f, "employeeId")}?done=employeeUpdated`);
+}
+
+export async function deactivate(_: ActionState, f: FormData): Promise<ActionState> {
+  const { ctx } = await companyContext(langOf(f), str(f, "companyId"), ROLES.manage);
+  try {
+    await deactivateEmployee(ctx, str(f, "employeeId"), str(f, "endDate"));
+  } catch (e) {
+    return toActionError(e);
+  }
+  redirect(`${base(f)}/employees/${str(f, "employeeId")}?done=deactivated`);
+}
+
+export async function reactivate(_: ActionState, f: FormData): Promise<ActionState> {
+  const { ctx } = await companyContext(langOf(f), str(f, "companyId"), ROLES.manage);
+  try {
+    await reactivateEmployee(ctx, str(f, "employeeId"));
+  } catch (e) {
+    return toActionError(e);
+  }
+  redirect(`${base(f)}/employees/${str(f, "employeeId")}?done=reactivated`);
+}
+
+export async function removeEmployee(_: ActionState, f: FormData): Promise<ActionState> {
+  const { ctx } = await companyContext(langOf(f), str(f, "companyId"), ROLES.manage);
+  try {
+    await deleteEmployee(ctx, str(f, "employeeId"));
+  } catch (e) {
+    return toActionError(e);
+  }
+  redirect(`${base(f)}/employees?done=employeeDeleted`);
 }
 
 // Fictional people with valid-format SINs, for demos only.
@@ -73,6 +135,7 @@ export async function calculatePayRun(_: ActionState, f: FormData): Promise<Acti
   let runId: string;
   try {
     const run = await createDraftPayRun(ctx, {
+      ...(str(f, "frequency") ? { frequency: str(f, "frequency") as PayFrequency } : {}),
       payDate: str(f, "payDate"), periodStart: str(f, "periodStart"), periodEnd: str(f, "periodEnd"), lines,
     });
     runId = run.id;

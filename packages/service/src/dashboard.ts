@@ -1,6 +1,7 @@
 import type { PayFrequency } from "@payroll/db";
 import { Money } from "@payroll/payroll-engine";
 import type { ServiceContext } from "./context";
+import { activeWhere, frequenciesInUse } from "./employees";
 
 const DAY = 86_400_000;
 const m = (x: { toString(): string } | null | undefined) => Money.of(x ? x.toString() : "0");
@@ -16,13 +17,14 @@ export function nextPayDateAfter(previous: Date, f: PayFrequency): Date {
 }
 
 /**
- * The next pay date to run: the one after the latest paid/approved run (skipping any already
- * in the past), or, for a company with no history, the first Friday at least a week out.
+ * The next pay date to run on this schedule: the one after the latest paid/approved run of the
+ * same frequency (skipping any already in the past), or, with no history, the first Friday at
+ * least a week out (semi-monthly and monthly: their next regular pay date).
  */
 export async function nextPayday(ctx: ServiceContext, frequency: PayFrequency, today = new Date()): Promise<Date> {
   const t = utcDay(today);
   const latest = await ctx.tdb.payRun.findFirst({
-    where: { status: { in: ["APPROVED", "PAID"] } }, orderBy: { payDate: "desc" }, select: { payDate: true },
+    where: { status: { in: ["APPROVED", "PAID"] }, frequency }, orderBy: { payDate: "desc" }, select: { payDate: true },
   });
   if (latest) {
     let next = nextPayDateAfter(latest.payDate, frequency);
@@ -30,16 +32,24 @@ export async function nextPayday(ctx: ServiceContext, frequency: PayFrequency, t
     return next;
   }
   const d = new Date(t.getTime() + 7 * DAY);
+  if (frequency === "SEMIMONTHLY" || frequency === "MONTHLY") {
+    let next = nextPayDateAfter(new Date(Date.UTC(t.getUTCFullYear(), t.getUTCMonth(), 0)), frequency);
+    while (next < d) next = nextPayDateAfter(next, frequency);
+    return next;
+  }
   while (d.getUTCDay() !== 5) d.setUTCDate(d.getUTCDate() + 1);
   return d;
 }
 
-/** Everything the company overview needs, in one call. */
-export async function getDashboard(ctx: ServiceContext, frequency: PayFrequency, today = new Date()) {
+/** Everything the company overview needs, in one call. `defaultFrequency` is used when nobody is on payroll yet. */
+export async function getDashboard(ctx: ServiceContext, defaultFrequency: PayFrequency, today = new Date()) {
   const t = utcDay(today);
   const sixMonthsAgo = new Date(Date.UTC(t.getUTCFullYear(), t.getUTCMonth() - 5, 1));
-  const [employees, paidRuns, openRuns, failedRuns, returned, scheduled, next] = await Promise.all([
-    ctx.tdb.employee.count({ where: { status: "ACTIVE" } }),
+  const inUse = await frequenciesInUse(ctx, t);
+  const schedules = inUse.length ? inUse : [{ frequency: defaultFrequency, count: 0 }];
+  const [employees, contractors, paidRuns, openRuns, failedRuns, returned, scheduled, paydays] = await Promise.all([
+    ctx.tdb.employee.count({ where: { ...activeWhere(t), workerType: "EMPLOYEE" } }),
+    ctx.tdb.employee.count({ where: { ...activeWhere(t), workerType: "CONTRACTOR" } }),
     ctx.tdb.payRun.findMany({
       where: { status: "PAID", payDate: { gte: sixMonthsAgo } }, orderBy: { payDate: "asc" },
       select: { id: true, payDate: true, totalEmployerCost: true, totalNet: true, totalRemittance: true, _count: { select: { stubs: true } } },
@@ -54,8 +64,9 @@ export async function getDashboard(ctx: ServiceContext, frequency: PayFrequency,
       select: { id: true, amount: true, returnReason: true, payRunId: true, payStubId: true, payRun: { select: { payDate: true } } },
     }),
     ctx.tdb.remittance.findMany({ where: { status: "SCHEDULED" }, orderBy: { dueDate: "asc" }, select: { dueDate: true, amount: true, periodMonth: true } }),
-    nextPayday(ctx, frequency, today),
+    Promise.all(schedules.map(async (s) => ({ ...s, date: await nextPayday(ctx, s.frequency, today) }))),
   ]);
+  paydays.sort((a, b) => a.date.getTime() - b.date.getTime());
 
   const stubIds = returned.map((r) => r.payStubId).filter((x): x is string => !!x);
   const stubs = stubIds.length
@@ -92,7 +103,10 @@ export async function getDashboard(ctx: ServiceContext, frequency: PayFrequency,
 
   return {
     employees,
-    nextPayday: next,
+    contractors,
+    nextPayday: paydays[0]!.date,
+    /** Next pay date for each schedule in use, soonest first */
+    paydays,
     lastRun: paidRuns.at(-1) ?? null,
     months,
     craDue,

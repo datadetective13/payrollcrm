@@ -54,6 +54,59 @@ export async function updatePayrollSettings(ctx: ServiceContext, raw: CompanyPay
   return company;
 }
 
+export interface CompanyDetailsInput {
+  legalName: string;
+  tradeName?: string;
+  addressLine1: string;
+  addressLine2?: string;
+  city: string;
+  postalCode: string;
+  phone?: string;
+  contactEmail?: string;
+}
+
+/** "m5v2t6" → "M5V 2T6". Canadian postal codes never use D, F, I, O, Q or U. */
+export function normalizePostalCode(raw: string): string {
+  const s = raw.replace(/[\s-]/g, "").toUpperCase();
+  if (!/^[ABCEGHJ-NPRSTVXY]\d[ABCEGHJ-NPRSTV-Z]\d[ABCEGHJ-NPRSTV-Z]\d$/.test(s)) throw new UserError("Enter a postal code like M5V 2T6", "postalCode");
+  return `${s.slice(0, 3)} ${s.slice(3)}`;
+}
+
+/**
+ * Legal name, address and contact details shown on the overview and on payslips.
+ * Required: legal name, street, city, postal code. Province is set when the company is created.
+ */
+export async function updateCompanyDetails(ctx: ServiceContext, raw: CompanyDetailsInput) {
+  const opt = (v: string | undefined, field: string, max = 100) => (v && v.trim() ? requireText(v, field, max) : null);
+  const data = {
+    legalName: requireText(raw.legalName, "legalName", 200),
+    tradeName: opt(raw.tradeName, "tradeName", 200),
+    addressLine1: requireText(raw.addressLine1, "addressLine1", 200),
+    addressLine2: opt(raw.addressLine2, "addressLine2", 200),
+    city: requireText(raw.city, "city"),
+    postalCode: normalizePostalCode(raw.postalCode),
+    phone: opt(raw.phone, "phone", 30),
+    contactEmail: opt(raw.contactEmail, "contactEmail", 200),
+  };
+  if (data.phone && !/^[\d\s()+.-]{7,30}$/.test(data.phone)) throw new UserError("Enter a phone number like 416-555-0123", "phone");
+  if (data.contactEmail && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(data.contactEmail)) throw new UserError("Invalid email", "contactEmail");
+
+  const before = await ctx.db.company.findUniqueOrThrow({ where: { id: ctx.companyId } });
+  const company = await ctx.db.company.update({ where: { id: ctx.companyId }, data });
+  const changed = Object.fromEntries(Object.entries(data).filter(([k, v]) => before[k as keyof typeof data] !== v));
+  await recordAudit(ctx.tdb, {
+    companyId: ctx.companyId, actorId: ctx.actorId, actorIp: ctx.actorIp ?? null,
+    action: "company.details_updated", entityType: "Company", entityId: ctx.companyId,
+    changes: { before: Object.fromEntries(Object.keys(changed).map((k) => [k, before[k as keyof typeof data]])), after: changed },
+  });
+  return company;
+}
+
+/** True once the address needed on payslips has been entered. */
+export function hasCompanyAddress(c: { addressLine1: string | null; city: string | null; postalCode: string | null }) {
+  return Boolean(c.addressLine1 && c.city && c.postalCode);
+}
+
 export function isReadyForPayroll(c: { craPayrollAccount: string | null; bankAccountEncrypted: string | null; padSignedAt: Date | null }) {
   return Boolean(c.craPayrollAccount && c.bankAccountEncrypted && c.padSignedAt);
 }

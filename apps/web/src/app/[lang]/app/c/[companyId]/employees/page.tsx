@@ -1,52 +1,71 @@
 import Link from "next/link";
 import { Suspense } from "react";
-import { listEmployees } from "@payroll/service";
+import { listEmployees, type EmployeeFilter } from "@payroll/service";
 import { PlusIcon } from "@/components/icons";
 import { Initials } from "@/components/initials";
 import { can, companyContext } from "@/lib/company";
 import { date, money } from "@/lib/format";
 import { fmt, getDictionary } from "../../../../dictionaries";
 import { Loading } from "../loading-text";
+import { rateSuffix, WorkerStatus, WorkerTypeBadge } from "./worker-status";
 
-export default function EmployeesPage({ params }: PageProps<"/[lang]/app/c/[companyId]/employees">) {
-  return <Suspense fallback={<Loading />}><Employees params={params} /></Suspense>;
+type Props = PageProps<"/[lang]/app/c/[companyId]/employees">;
+const FILTERS: EmployeeFilter[] = ["active", "inactive", "all"];
+
+export default function EmployeesPage({ params, searchParams }: Props) {
+  return <Suspense fallback={<Loading />}><Employees params={params} searchParams={searchParams} /></Suspense>;
 }
 
-async function Employees({ params }: { params: PageProps<"/[lang]/app/c/[companyId]/employees">["params"] }) {
+async function Employees({ params, searchParams }: { params: Props["params"]; searchParams: Props["searchParams"] }) {
   const { lang, companyId } = await params;
+  const sp = await searchParams;
+  const filter = FILTERS.find((f) => f === sp["show"]) ?? "active";
   const dict = await getDictionary();
   const t = dict.company.employees;
   const { ctx, membership } = await companyContext(lang, companyId);
-  const employees = await listEmployees(ctx);
+  const [employees, active] = await Promise.all([listEmployees(ctx, filter), filter === "active" ? null : listEmployees(ctx, "active")]);
+  const base = `/${lang}/app/c/${companyId}/employees`;
   return (
     <div className="space-y-6">
-      <div className="flex items-center justify-between">
+      <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
           <h1 className="page-title">{t.title}</h1>
-          <p className="muted mt-1">{fmt(t.count, { n: String(employees.length) })}</p>
+          <p className="muted mt-1">{fmt(t.count, { n: String((active ?? employees).length) })}</p>
         </div>
-        {can(membership.role, "manage") && <Link href={`/${lang}/app/c/${companyId}/employees/new`} className="btn-primary gap-2"><PlusIcon className="h-4 w-4" />{t.add}</Link>}
+        {can(membership.role, "manage") && <Link href={`${base}/new`} className="btn-primary gap-2"><PlusIcon className="h-4 w-4" />{t.add}</Link>}
       </div>
-      {employees.length === 0 ? <p className="card text-sm text-slate-500">{dict.company.common.none}</p> : (
+      <nav className="flex gap-1" aria-label={t.status}>
+        {FILTERS.map((f) => (
+          <Link key={f} href={f === "active" ? base : `${base}?show=${f}`} aria-current={f === filter ? "page" : undefined}
+            className={`rounded-lg px-3 py-1.5 text-sm font-medium ${f === filter ? "bg-emerald-50 text-emerald-800" : "text-slate-600 hover:bg-slate-100"}`}>
+            {t.filter[f]}
+          </Link>
+        ))}
+      </nav>
+      {employees.length === 0 ? <p className="card text-sm text-slate-500">{t.none}</p> : (
         <div className="card overflow-x-auto p-0">
           <table className="w-full text-sm">
             <thead className="border-b bg-slate-50">
-              <tr><th className="th">{t.name}</th><th className="th">{t.payType}</th><th className="th text-right">{t.pay}</th><th className="th">{t.started}</th><th className="th">{t.sin}</th><th className="th">{t.bank}</th></tr>
+              <tr>
+                <th className="th">{t.name}</th><th className="th">{t.type}</th><th className="th text-right">{t.pay}</th>
+                <th className="th">{t.frequency}</th><th className="th">{t.paidBy}</th><th className="th">{t.started}</th><th className="th">{t.status}</th>
+              </tr>
             </thead>
             <tbody className="divide-y">
               {employees.map((e) => (
                 <tr key={e.id} className="hover:bg-slate-50">
                   <td className="td">
-                    <span className="flex items-center gap-3">
+                    <Link href={`${base}/${e.id}`} className="flex items-center gap-3">
                       <Initials first={e.firstName} last={e.lastName} />
-                      <span><span className="block font-medium">{e.firstName} {e.lastName}</span>{e.email && <span className="block text-xs text-slate-500">{e.email}</span>}</span>
-                    </span>
+                      <span><span className="block font-medium text-emerald-900 hover:underline">{e.firstName} {e.lastName}</span>{e.email && <span className="block text-xs text-slate-500">{e.email}</span>}</span>
+                    </Link>
                   </td>
-                  <td className="td"><span className={`rounded-full px-2 py-0.5 text-xs font-medium ${e.payType === "SALARY" ? "bg-sky-50 text-sky-800" : "bg-violet-50 text-violet-800"}`}>{e.payType === "SALARY" ? t.salaried : t.hourly}</span></td>
-                  <td className="td text-right">{money(lang, e.payRate)} <span className="text-slate-500">{e.payType === "SALARY" ? t.perYear : t.perHour}</span></td>
+                  <td className="td"><WorkerTypeBadge t={t} workerType={e.workerType} /></td>
+                  <td className="td whitespace-nowrap text-right">{money(lang, e.payRate)} <span className="text-slate-500">{rateSuffix(t, e.payType)}</span></td>
+                  <td className="td text-slate-600">{dict.company.settings.freq[e.payFrequency]}</td>
+                  <td className="td text-slate-600">{t.method[e.paymentMethod]}{e.paymentMethod === "DIRECT_DEPOSIT" && e.bankAccountLast4 ? <span className="font-mono"> ••••{e.bankAccountLast4}</span> : null}</td>
                   <td className="td text-slate-600">{date(lang, e.startDate)}</td>
-                  <td className="td font-mono text-slate-600">•••-••{e.sinLast4.slice(0, 1)}-{e.sinLast4.slice(1)}</td>
-                  <td className="td font-mono text-slate-600">••••{e.bankAccountLast4}</td>
+                  <td className="td"><WorkerStatus lang={lang} t={t} active={e.active} endDate={e.endDate} /></td>
                 </tr>
               ))}
             </tbody>

@@ -3,7 +3,7 @@ import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { getPayRun, isReadyForPayroll, remittanceDueDate } from "@payroll/service";
 import { ActionForm } from "@/components/action-form";
-import { AlertIcon, CheckCircleIcon, CheckIcon, ClockIcon, FastForwardIcon, XCircleIcon } from "@/components/icons";
+import { AlertIcon, CheckCircleIcon, CheckIcon, ClockIcon, FastForwardIcon, PrintIcon, XCircleIcon } from "@/components/icons";
 import { StatusBadge } from "@/components/status-badge";
 import { Stepper } from "@/components/stepper";
 import { can, companyContext } from "@/lib/company";
@@ -34,16 +34,30 @@ async function PayRun({ params }: { params: Props["params"] }) {
   const payouts = run.movements.filter((m) => m.kind === "EMPLOYEE_PAYOUT");
   const returned = payouts.filter((m) => m.status === "RETURNED");
   const craDue = run.remittances[0]?.dueDate ?? remittanceDueDate(run.payDate);
+  const manual = run.stubs.filter((s) => s.paymentMethod !== "DIRECT_DEPOSIT");
+  const deposited = run.stubs.length - manual.length;
+  const manualNet = manual.reduce((a, s) => a + Number(s.net), 0);
+  const hasDebit = Number(run.totalFunding) > 0;
+  const owesCra = Number(run.totalRemittance) > 0;
 
   type Step = { state: "done" | "wait" | "fail"; title: string; detail?: string };
+  const paid = run.status === "PAID";
   const timeline: Step[] = run.status === "DRAFT" ? [] : [
     { state: "done", title: t.tlApproved, ...(run.approvedAt ? { detail: date(lang, run.approvedAt) } : {}) },
-    debit?.status === "RETURNED" || run.status === "FUNDING_FAILED"
-      ? { state: "fail", title: t.tlBounced, detail: t.failedHelp }
-      : { state: debit?.status === "SETTLED" ? "done" : "wait", title: t.tlFunds, detail: money(lang, run.totalFunding) },
+    ...(!hasDebit ? [] : [
+      debit?.status === "RETURNED" || run.status === "FUNDING_FAILED"
+        ? { state: "fail", title: t.tlBounced, detail: t.failedHelp } as Step
+        : { state: debit?.status === "SETTLED" ? "done" : "wait", title: t.tlFunds, detail: money(lang, run.totalFunding) } as Step,
+    ]),
     ...(run.status === "FUNDING_FAILED" ? [] : [
-      { state: payouts.length ? "done" : "wait", title: t.tlPaid, detail: payouts.length ? `${payouts.length - returned.length}/${payouts.length} · ${date(lang, run.payDate)}` : date(lang, run.payDate) } as Step,
-      { state: run.remittances.length ? "done" : "wait", title: fmt(t.tlCra, { date: date(lang, craDue) }), detail: money(lang, run.totalRemittance) } as Step,
+      {
+        state: paid ? "done" : "wait",
+        title: manual.length ? fmt(t.tlPaidMixed, { dd: String(deposited), manual: String(manual.length) }) : t.tlPaid,
+        detail: payouts.length ? `${payouts.length - returned.length}/${payouts.length} · ${date(lang, run.payDate)}` : date(lang, run.payDate),
+      } as Step,
+      owesCra
+        ? { state: run.remittances.length ? "done" : "wait", title: fmt(t.tlCra, { date: date(lang, craDue) }), detail: money(lang, run.totalRemittance) } as Step
+        : { state: "done", title: t.noCra } as Step,
     ]),
   ];
 
@@ -67,10 +81,17 @@ async function PayRun({ params }: { params: Props["params"] }) {
         <section className="card space-y-4 lg:col-span-2">
           <h2 className="font-medium">{t.whereMoney}</h2>
           <div className="grid gap-4 sm:grid-cols-3">
-            <div className="rounded-lg bg-emerald-50 p-4"><p className="text-sm text-emerald-900">{t.toEmployees}</p><p className="mt-1 text-2xl font-semibold tabular-nums text-emerald-900">{money(lang, run.totalNet)}</p></div>
+            <div className="rounded-lg bg-emerald-50 p-4"><p className="text-sm text-emerald-900">{t.toEmployees}</p><p className="mt-1 text-2xl font-semibold tabular-nums text-emerald-900">{money(lang, Number(run.totalNet) - manualNet)}</p></div>
             <div className="rounded-lg bg-slate-50 p-4"><p className="text-sm text-slate-600">{t.toCra}</p><p className="mt-1 text-2xl font-semibold tabular-nums">{money(lang, run.totalRemittance)}</p></div>
             <div className="rounded-lg border-2 border-slate-200 p-4"><p className="text-sm text-slate-600">{t.totalWithdrawn}</p><p className="mt-1 text-2xl font-semibold tabular-nums">{money(lang, run.totalFunding)}</p></div>
           </div>
+          {manual.length > 0 && (
+            <div className="rounded-lg border border-dashed border-slate-300 p-4">
+              <p className="text-sm text-slate-600">{t.byYou}</p>
+              <p className="mt-1 text-xl font-semibold tabular-nums">{money(lang, manualNet)}</p>
+              <p className="text-xs text-slate-500">{t.byYouHelp}</p>
+            </div>
+          )}
           <p className="text-xs text-slate-500">{t.gross} {money(lang, run.totalGross)} · {dict.company.stub.employerContrib} {money(lang, Number(run.totalEmployerCost) - Number(run.totalGross))}</p>
         </section>
 
@@ -88,9 +109,11 @@ async function PayRun({ params }: { params: Props["params"] }) {
                     title: t.approveTitle, confirmLabel: t.approve, cancelLabel: t.cancel,
                     body: (
                       <ul className="space-y-2">
-                        <li>• {fmt(t.approveDebit, { amount: money(lang, run.totalFunding), last4: company.bankAccountLast4 ?? "" })}</li>
-                        <li>• {fmt(t.approvePay, { n: String(run.stubs.length), date: date(lang, run.payDate) })}</li>
-                        <li>• {fmt(t.approveCra, { amount: money(lang, run.totalRemittance), date: date(lang, craDue) })}</li>
+                        {hasDebit && <li>• {fmt(t.approveDebit, { amount: money(lang, run.totalFunding), last4: company.bankAccountLast4 ?? "" })}</li>}
+                        <li>• {manual.length
+                          ? fmt(t.approvePayMixed, { n: String(run.stubs.length), date: date(lang, run.payDate), dd: String(deposited), manual: String(manual.length) })
+                          : fmt(t.approvePay, { n: String(run.stubs.length), date: date(lang, run.payDate) })}</li>
+                        {owesCra && <li>• {fmt(t.approveCra, { amount: money(lang, run.totalRemittance), date: date(lang, craDue) })}</li>}
                       </ul>
                     ),
                   }}
@@ -135,10 +158,13 @@ async function PayRun({ params }: { params: Props["params"] }) {
         <p className="flex items-start gap-2 rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900"><AlertIcon className="h-5 w-5 shrink-0" />{t.returnedHelp}</p>
       )}
 
+      <div className="flex justify-end">
+        <Link href={`${base}/payruns/${run.id}/payslips`} className="btn-secondary gap-2"><PrintIcon className="h-4 w-4" />{t.downloadAll}</Link>
+      </div>
       <section className="card overflow-x-auto p-0">
         <table className="w-full text-sm">
           <thead className="border-b bg-slate-50">
-            <tr><th className="th">{t.employee}</th><th className="th text-right">{t.gross}</th><th className="th text-right">{t.cpp}</th><th className="th text-right">{t.ei}</th><th className="th text-right">{t.fedTax}</th><th className="th text-right">{t.onTax}</th><th className="th text-right">{t.net}</th><th className="th" /></tr>
+            <tr><th className="th">{t.employee}</th><th className="th">{t.paidByCol}</th><th className="th text-right">{t.gross}</th><th className="th text-right">{t.cpp}</th><th className="th text-right">{t.ei}</th><th className="th text-right">{t.fedTax}</th><th className="th text-right">{t.onTax}</th><th className="th text-right">{t.net}</th><th className="th" /></tr>
           </thead>
           <tbody className="divide-y">
             {run.stubs.map((s) => {
@@ -149,12 +175,20 @@ async function PayRun({ params }: { params: Props["params"] }) {
                     {s.employeeName}
                     {Number(s.bonus) > 0 && <span className="ml-2 rounded bg-emerald-50 px-1.5 py-0.5 text-xs font-normal text-emerald-800">+{t.bonus} {money(lang, s.bonus)}</span>}
                     {back && <span className="ml-2 rounded bg-red-50 px-1.5 py-0.5 text-xs font-normal text-red-700">{t.mstatus.RETURNED}</span>}
+                    {s.workerType === "CONTRACTOR" && <span className="ml-2 rounded bg-orange-50 px-1.5 py-0.5 text-xs font-normal text-orange-800">{dict.company.employees.contractor}</span>}
                   </td>
+                  <td className="td text-slate-600">{dict.company.employees.method[s.paymentMethod]}</td>
                   <td className="td text-right">{money(lang, s.gross)}</td>
-                  <td className="td text-right">{money(lang, Number(s.cpp) + Number(s.cpp2))}</td>
-                  <td className="td text-right">{money(lang, s.ei)}</td>
-                  <td className="td text-right">{money(lang, s.federalTax)}</td>
-                  <td className="td text-right">{money(lang, s.provincialTax)}</td>
+                  {s.workerType === "CONTRACTOR" ? (
+                    <td className="td text-center text-xs text-slate-400" colSpan={4}>{dict.company.stub.noDeductions}</td>
+                  ) : (
+                    <>
+                      <td className="td text-right">{money(lang, Number(s.cpp) + Number(s.cpp2))}</td>
+                      <td className="td text-right">{money(lang, s.ei)}</td>
+                      <td className="td text-right">{money(lang, s.federalTax)}</td>
+                      <td className="td text-right">{money(lang, s.provincialTax)}</td>
+                    </>
+                  )}
                   <td className="td text-right font-semibold">{money(lang, s.net)}</td>
                   <td className="td text-right"><Link className="text-emerald-700 hover:underline" href={`${base}/payruns/${run.id}/stubs/${s.id}`}>{t.stub}</Link></td>
                 </tr>
@@ -164,6 +198,7 @@ async function PayRun({ params }: { params: Props["params"] }) {
           <tfoot className="border-t-2 bg-slate-50 font-semibold">
             <tr>
               <td className="td">{dict.company.common.total}</td>
+              <td />
               <td className="td text-right">{money(lang, sum("gross"))}</td>
               <td className="td text-right">{money(lang, sum("cpp") + sum("cpp2"))}</td>
               <td className="td text-right">{money(lang, sum("ei"))}</td>

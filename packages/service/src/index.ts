@@ -1,12 +1,19 @@
 export type { ServiceContext } from "./context";
 export { UserError } from "./errors";
-export { createEmployee, listEmployees, type EmployeeInput } from "./employees";
-export { updatePayrollSettings, isReadyForPayroll, PAD_AGREEMENT_VERSION, type CompanyPayrollSettings } from "./company";
 export {
-  createDraftPayRun, deleteDraftPayRun, approvePayRun, processFunding, listPayRuns, getPayRun, getPayStub,
+  createEmployee, updateEmployee, deactivateEmployee, reactivateEmployee, deleteEmployee, listEmployees, getEmployee,
+  payRunCandidates, frequenciesInUse, activeWhere, isActive, eligibleForPeriod, startOfToday,
+  PAY_FREQUENCIES, PAYMENT_METHODS, PAY_TYPES, type EmployeeInput, type EmployeeFilter,
+} from "./employees";
+export {
+  updatePayrollSettings, updateCompanyDetails, normalizePostalCode, hasCompanyAddress, isReadyForPayroll, PAD_AGREEMENT_VERSION,
+  type CompanyPayrollSettings, type CompanyDetailsInput,
+} from "./company";
+export {
+  createDraftPayRun, deleteDraftPayRun, approvePayRun, processFunding, listPayRuns, getPayRun, getPayStub, getPayRunPayslips,
   type CreatePayRunInput, type PayRunLineInput,
 } from "./payruns";
-export { payrollRegister, remittanceSummary } from "./reports";
+export { payrollRegister, remittanceSummary, contractorPayments } from "./reports";
 export { suggestPeriod, remittanceDueDate, engineFrequency } from "./periods";
 export { normalizeSin, isoDate } from "./validation";
 export { createDemoCompany, lastBiweeklyPayday } from "./demo";

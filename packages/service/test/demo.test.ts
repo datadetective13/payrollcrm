@@ -30,14 +30,21 @@ describe("demo company", () => {
     expect(runs.filter((r) => r.status === "FUNDING_FAILED")).toHaveLength(1);
     expect(runs.at(-1)!.payDate.toISOString().slice(0, 10)).toBe("2026-12-11");
 
-    // Isaac started in October, so he's only in the later runs.
+    // Isaac started in October, so he's only in the later runs. Olivia (contractor) is on every run.
     const first = await ctx.tdb.payStub.count({ where: { payRunId: runs[0]!.id } });
     const lastCount = await ctx.tdb.payStub.count({ where: { payRunId: runs.at(-1)!.id } });
-    expect(first).toBe(7);
-    expect(lastCount).toBe(8);
+    expect(first).toBe(8);
+    expect(lastCount).toBe(9);
+    const olivia = await ctx.tdb.payStub.findFirstOrThrow({ where: { payRunId: runs.at(-1)!.id, workerType: "CONTRACTOR" } });
+    expect([olivia.paymentMethod, olivia.net.toString(), olivia.cpp.toString()]).toEqual(["CHEQUE", "1150", "0"]); // 850 + the December holiday bonus
+
+    const company = await db.company.findUniqueOrThrow({ where: { id: companyId } });
+    expect(company.postalCode).toBe("M4M 2T6");
 
     const d = await getDashboard(ctx, "BIWEEKLY", today);
     expect(d.employees).toBe(8);
+    expect(d.contractors).toBe(1);
+    expect(d.paydays.map((p) => p.frequency)).toEqual(["BIWEEKLY"]);
     expect(d.nextPayday.toISOString().slice(0, 10)).toBe("2026-12-25");
     expect(d.returned).toHaveLength(1);
     expect(d.returned[0]!.employeeName).toBe("Ben Tremblay");

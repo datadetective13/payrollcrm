@@ -1,7 +1,7 @@
 import { Suspense } from "react";
-import { payrollRegister, remittanceSummary } from "@payroll/service";
+import { contractorPayments, payrollRegister, remittanceSummary } from "@payroll/service";
 import { companyContext } from "@/lib/company";
-import { date, money } from "@/lib/format";
+import { date, money, monthShort } from "@/lib/format";
 import { getDictionary } from "../../../../dictionaries";
 import { Loading } from "../loading-text";
 
@@ -18,8 +18,8 @@ async function Reports({ params, searchParams }: { params: Props["params"]; sear
   const dict = await getDictionary();
   const t = dict.company.reports;
   const p = dict.company.payRuns;
-  const { ctx } = await companyContext(lang, companyId);
-  const [register, remittances] = await Promise.all([payrollRegister(ctx, year), remittanceSummary(ctx, year)]);
+  const { ctx, company } = await companyContext(lang, companyId);
+  const [register, remittances, contractors] = await Promise.all([payrollRegister(ctx, year), remittanceSummary(ctx, year), contractorPayments(ctx, year)]);
   const sum = (k: "gross" | "cpp" | "cpp2" | "ei" | "tax" | "net") => register.reduce((a, r) => a.plus(r[k]), register[0]?.[k].minus(register[0][k]) ?? null);
 
   return (
@@ -49,17 +49,45 @@ async function Reports({ params, searchParams }: { params: Props["params"]; sear
       <section className="card space-y-3">
         <h2 className="text-lg font-semibold">{t.remittances} {year}</h2>
         <p className="text-sm text-slate-600">{t.remittancesHelp}</p>
+        {company.craPayrollAccount && <p className="text-sm text-slate-600">{t.craAccount}: <span className="font-mono">{company.craPayrollAccount}</span></p>}
         {remittances.length === 0 ? <p className="text-sm text-slate-500">{dict.company.common.none}</p> : (
+          <div className="overflow-x-auto">
           <table className="w-full text-sm">
-            <thead className="text-left text-slate-500"><tr><th className="py-2">{t.month}</th><th>{t.due}</th><th className="text-right">{t.amount}</th><th className="pl-4">Status</th></tr></thead>
+            <thead className="text-left text-slate-500"><tr>
+              <th className="py-2">{t.month}</th><th className="text-right">{t.grossPayroll}</th><th className="text-right">{t.employeesLast}</th>
+              <th className="text-right">{t.amount}</th><th className="pl-4">{t.due}</th><th className="pl-4">{t.status}</th>
+            </tr></thead>
             <tbody className="divide-y">
               {remittances.map((r) => (
-                <tr key={r.periodMonth}><td className="py-2">{r.periodMonth}</td><td>{date(lang, r.dueDate)}</td><td className="text-right font-medium">{money(lang, r.amount)}</td><td className="pl-4">{t.rstatus[r.status as "SCHEDULED" | "PAID"]}</td></tr>
+                <tr key={r.periodMonth}>
+                  <td className="py-2">{r.periodMonth} <span className="text-slate-400">· {monthShort(lang, r.periodMonth, true)}</span></td>
+                  <td className="text-right">{money(lang, r.grossPayroll.toFixed2())}</td>
+                  <td className="text-right">{r.employeesLastPeriod}</td>
+                  <td className="text-right font-medium">{money(lang, r.amount.toFixed2())}</td>
+                  <td className="pl-4">{date(lang, r.dueDate)}</td>
+                  <td className="pl-4">{t.rstatus[r.status as "SCHEDULED" | "PAID"]}</td>
+                </tr>
               ))}
             </tbody>
           </table>
+          </div>
         )}
       </section>
+
+      {contractors.length > 0 && (
+        <section className="card space-y-3 overflow-x-auto">
+          <h2 className="text-lg font-semibold">{t.contractors} {year}</h2>
+          <p className="text-sm text-slate-600">{t.contractorsHelp}</p>
+          <table className="w-full text-sm">
+            <thead className="text-left text-slate-500"><tr><th className="py-2">{dict.company.employees.name}</th><th>{t.bn}</th><th className="text-right">{t.payments}</th><th className="text-right">{t.totalPaid}</th></tr></thead>
+            <tbody className="divide-y">
+              {contractors.map((c) => (
+                <tr key={c.name}><td className="py-2 font-medium">{c.name}</td><td className="font-mono text-slate-600">{c.businessNumber ?? "—"}</td><td className="text-right">{c.payments}</td><td className="text-right font-medium">{money(lang, c.total.toFixed2())}</td></tr>
+              ))}
+            </tbody>
+          </table>
+        </section>
+      )}
     </div>
   );
 }

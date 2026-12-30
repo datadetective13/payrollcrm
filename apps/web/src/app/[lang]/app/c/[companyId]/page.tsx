@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { Suspense } from "react";
-import { getDashboard, isReadyForPayroll, listPayRuns } from "@payroll/service";
+import { getDashboard, hasCompanyAddress, isReadyForPayroll, listPayRuns } from "@payroll/service";
+import type { Company, PayFrequency } from "@payroll/db";
 import { ActionForm } from "@/components/action-form";
 import { CostChart } from "@/components/cost-chart";
 import { AlertIcon, ArrowRightIcon, BankIcon, CalendarIcon, CheckCircleIcon, ClockIcon, PayIcon, UsersIcon } from "@/components/icons";
@@ -28,7 +29,12 @@ async function Overview({ params }: { params: Params }) {
   const hasPaid = runs.some((r) => r.status === "PAID");
 
   if (!ready || d.employees === 0 || !hasPaid) {
-    return <GettingStarted lang={lang} companyId={companyId} dict={dict} ready={ready} employees={d.employees} hasPaid={hasPaid} canManage={can(membership.role, "manage")} />;
+    return (
+      <div className="space-y-6">
+        <GettingStarted lang={lang} companyId={companyId} dict={dict} ready={ready} employees={d.employees + d.contractors} hasPaid={hasPaid} canManage={can(membership.role, "manage")} />
+        <CompanyCard lang={lang} company={company} dict={dict} schedules={d.paydays} canManage={can(membership.role, "manage")} />
+      </div>
+    );
   }
 
   const rel = (x: Date) => relativeDays(x, { today: t.today, tomorrow: t.tomorrow, inDays: t.inDays });
@@ -37,7 +43,7 @@ async function Overview({ params }: { params: Params }) {
     { icon: CalendarIcon, label: t.nextPayday, value: date(lang, d.nextPayday), sub: rel(d.nextPayday), href: `${base}/payruns/new`, cta: t.runNow },
     { icon: PayIcon, label: t.lastPayroll, value: d.lastRun ? money(lang, d.lastRun.totalEmployerCost) : "—", sub: d.lastRun ? fmt(t.paidOn, { date: date(lang, d.lastRun.payDate) }) : "", href: d.lastRun ? `${base}/payruns/${d.lastRun.id}` : undefined },
     { icon: BankIcon, label: t.craOwed, value: money(lang, d.craOwed), sub: nextCra ? fmt(t.dueBy, { date: date(lang, nextCra.dueDate) }) : "", href: `${base}/reports` },
-    { icon: UsersIcon, label: t.employeesTile, value: String(d.employees), sub: fmt(t.ytdCost, {}) + ": " + compactMoney(lang, Number(d.ytdCost.toFixed2())), href: `${base}/employees` },
+    { icon: UsersIcon, label: t.employeesTile, value: String(d.employees), sub: (d.contractors ? fmt(t.contractorsN, { n: String(d.contractors) }) + " · " : "") + fmt(t.ytdCost, {}) + ": " + compactMoney(lang, Number(d.ytdCost.toFixed2())), href: `${base}/employees` },
   ];
 
   type Item = { tone: "red" | "amber" | "green"; text: string; note?: string; href?: string };
@@ -47,7 +53,10 @@ async function Overview({ params }: { params: Params }) {
     ...d.failedRuns.map((r): Item => ({ tone: r.resolved ? "green" : "red", text: fmt(t.bounced, { date: date(lang, r.payDate) }), ...(r.resolved ? { note: t.bouncedResolved } : {}), href: `${base}/payruns/${r.id}` })),
   ];
   const upcoming = [
-    { icon: CalendarIcon, title: t.payday, when: d.nextPayday, detail: fmt(t.employeesN, { n: String(d.employees) }) },
+    ...d.paydays.map((p) => ({
+      icon: CalendarIcon, title: d.paydays.length > 1 ? fmt(t.paydayFreq, { freq: dict.company.settings.freq[p.frequency] }) : t.payday,
+      when: p.date, detail: fmt(dict.company.details.people, { n: String(p.count) }),
+    })),
     ...d.craDue.map((c) => ({ icon: BankIcon, title: fmt(t.craPayment, { month: monthShort(lang, c.periodMonth, true) }), when: c.dueDate, detail: money(lang, c.amount) })),
   ].sort((a, b) => a.when.getTime() - b.when.getTime());
 
@@ -143,7 +152,45 @@ async function Overview({ params }: { params: Params }) {
           </ul>
         </section>
       </div>
+
+      <CompanyCard lang={lang} company={company} dict={dict} schedules={d.paydays} canManage={can(membership.role, "manage")} />
     </div>
+  );
+}
+
+/** Legal name, full address, registration numbers and pay schedules, with a link to edit them. */
+function CompanyCard({ lang, company, dict, schedules, canManage }: {
+  lang: string; company: Company; dict: Awaited<ReturnType<typeof getDictionary>>;
+  schedules: { frequency: PayFrequency; count: number }[]; canManage: boolean;
+}) {
+  const t = dict.company.details;
+  const settings = `/${lang}/app/c/${company.id}/settings`;
+  const notSet = <span className="text-slate-400">{dict.company.common.notSet}</span>;
+  const row = (label: string, value: React.ReactNode) => (
+    <div className="grid grid-cols-[10rem_1fr] gap-3 py-2"><dt className="text-slate-500">{label}</dt><dd>{value}</dd></div>
+  );
+  return (
+    <section className="card space-y-3">
+      <div className="flex items-center justify-between">
+        <h2 className="font-medium">{t.title}</h2>
+        {canManage && <Link href={settings} className="text-sm text-emerald-700 hover:underline">{dict.company.common.edit}</Link>}
+      </div>
+      <dl className="divide-y text-sm">
+        {row(t.legalName, <span className="font-medium">{company.legalName}</span>)}
+        {company.tradeName && company.tradeName !== company.legalName && row(t.tradeName, company.tradeName)}
+        {row(t.address, hasCompanyAddress(company) ? (
+          <address className="not-italic">
+            {company.addressLine1}{company.addressLine2 ? `, ${company.addressLine2}` : ""}<br />
+            {company.city}, {company.province} {company.postalCode}
+          </address>
+        ) : canManage ? <Link href={settings} className="text-amber-700 underline">{t.addAddress}</Link> : notSet)}
+        {(company.phone || company.contactEmail) && row(t.contact, [company.phone, company.contactEmail].filter(Boolean).join(" · "))}
+        {row(t.businessNumber, company.businessNumber ? <span className="font-mono">{company.businessNumber}</span> : notSet)}
+        {row(t.craAccount, company.craPayrollAccount ? <span className="font-mono">{company.craPayrollAccount}</span> : notSet)}
+        {row(t.province, dict.provinces[company.province])}
+        {schedules.some((s) => s.count > 0) && row(t.schedules, schedules.filter((s) => s.count > 0).map((s) => `${dict.company.settings.freq[s.frequency]} (${fmt(t.people, { n: String(s.count) })})`).join(" · "))}
+      </dl>
+    </section>
   );
 }
 

@@ -1,10 +1,11 @@
-import { decryptField, recordAudit, type PayRunStatus } from "@payroll/db";
+import { decryptField, recordAudit, type PayFrequency, type PaymentMethod, type PayRunStatus, type WorkerType } from "@payroll/db";
 import { FakePaymentsProvider, type PaymentsProvider, type Transfer } from "@payroll/payments";
 import { calculatePayPeriod, Money, periodsPerYear } from "@payroll/payroll-engine";
 import type { ServiceContext } from "./context";
 import { UserError } from "./errors";
 import { engineFrequency, remittanceDueDate } from "./periods";
 import { isReadyForPayroll } from "./company";
+import { eligibleForPeriod, PAY_FREQUENCIES } from "./employees";
 import { isoDate, requireDate, requireMoney } from "./validation";
 
 export interface PayRunLineInput {
@@ -16,6 +17,8 @@ export interface PayRunLineInput {
 }
 
 export interface CreatePayRunInput {
+  /** Everyone on the run must be on this frequency. Default: the frequency of the people chosen. */
+  frequency?: PayFrequency;
   payDate: string;
   periodStart: string;
   periodEnd: string;
@@ -24,6 +27,7 @@ export interface CreatePayRunInput {
 
 type StubRow = {
   companyId: string; employeeId: string; hours: string | null; employeeName: string; bankLast4: string;
+  workerType: WorkerType; paymentMethod: PaymentMethod;
   regularPay: string; bonus: string; gross: string; pensionable: string; insurable: string;
   cpp: string; cpp2: string; ei: string; federalTax: string; provincialTax: string; net: string;
   employerCpp: string; employerCpp2: string; employerEi: string; factors: Record<string, string>; taxYear: number;
@@ -47,34 +51,57 @@ async function yearToDate(ctx: ServiceContext, employeeId: string, payDate: Date
 
 /** Calculates every employee's pay and saves the run as a DRAFT. Nothing moves yet. */
 export async function createDraftPayRun(ctx: ServiceContext, input: CreatePayRunInput) {
-  const company = await ctx.db.company.findUniqueOrThrow({ where: { id: ctx.companyId } });
   const payDate = requireDate(input.payDate, "payDate");
   const periodStart = requireDate(input.periodStart, "periodStart");
   const periodEnd = requireDate(input.periodEnd, "periodEnd");
   if (periodStart > periodEnd) throw new UserError("Period start must be before period end", "periodStart");
   if (periodEnd > payDate) throw new UserError("Pay date can't be before the end of the work period", "payDate");
 
-  const employees = await ctx.tdb.employee.findMany({ where: { status: "ACTIVE" } });
-  const byId = new Map(employees.map((e) => [e.id, e]));
   if (!input.lines.length) throw new UserError("Choose at least one employee");
+  const employees = await ctx.tdb.employee.findMany({ where: { id: { in: input.lines.map((l) => l.employeeId) } } });
+  const byId = new Map(employees.map((e) => [e.id, e]));
+  if (input.lines.some((l) => !byId.has(l.employeeId))) throw new UserError("Unknown employee");
 
-  const frequency = engineFrequency(company.payFrequency);
+  const payFrequency = input.frequency ?? byId.get(input.lines[0]!.employeeId)!.payFrequency;
+  if (!PAY_FREQUENCIES.includes(payFrequency)) throw new UserError("Choose a pay frequency", "frequency");
+  const frequency = engineFrequency(payFrequency);
   const P = periodsPerYear(frequency);
   const stubs: StubRow[] = [];
   for (const line of input.lines) {
-    const e = byId.get(line.employeeId);
-    if (!e) throw new UserError("Unknown employee");
-    if (e.province !== "ON") throw new UserError(`${e.firstName} ${e.lastName}: only Ontario is supported`);
+    const e = byId.get(line.employeeId)!;
+    const name = `${e.firstName} ${e.lastName}`;
+    if (e.payFrequency !== payFrequency) throw new UserError(`${name} is paid on a different schedule; run them in a separate pay run`);
+    if (!eligibleForPeriod(e, periodStart)) throw new UserError(`${name} left before this pay period`);
+    if (e.workerType === "EMPLOYEE" && e.province !== "ON") throw new UserError(`${name}: only Ontario is supported`);
+    if (e.paymentMethod === "DIRECT_DEPOSIT" && !e.bankAccountLast4) throw new UserError(`${name}: add bank details for direct deposit, or choose cheque or cash`);
 
     let hours: string | null = null;
     let regularPay: Money;
     if (e.payType === "HOURLY") {
       hours = requireMoney(line.hours ?? e.defaultHours?.toString() ?? "", `hours.${e.id}`, { allowZero: true });
       regularPay = m(e.payRate).times(hours).toCents();
+    } else if (e.payType === "FIXED") {
+      regularPay = m(e.payRate).toCents();
     } else {
       regularPay = m(e.payRate).dividedBy(P).toCents();
     }
     const bonus = line.bonus && line.bonus.trim() ? Money.of(requireMoney(line.bonus, `bonus.${e.id}`, { allowZero: true })) : Money.zero();
+    const snapshot = {
+      companyId: ctx.companyId, employeeId: e.id, hours, employeeName: name,
+      workerType: e.workerType, paymentMethod: e.paymentMethod,
+      bankLast4: e.paymentMethod === "DIRECT_DEPOSIT" ? e.bankAccountLast4 ?? "" : "",
+    };
+
+    if (e.workerType === "CONTRACTOR") {
+      // Contractors invoice for their work: paid gross, nothing withheld, no employer CPP/EI.
+      const gross = regularPay.plus(bonus).toFixed2();
+      stubs.push({
+        ...snapshot, regularPay: regularPay.toFixed2(), bonus: bonus.toFixed2(), gross, pensionable: "0", insurable: "0",
+        cpp: "0", cpp2: "0", ei: "0", federalTax: "0", provincialTax: "0", net: gross,
+        employerCpp: "0", employerCpp2: "0", employerEi: "0", factors: {}, taxYear: payDate.getUTCFullYear(),
+      });
+      continue;
+    }
 
     const r = calculatePayPeriod({
       payDate: isoDate(payDate), frequency, province: "ON",
@@ -88,8 +115,7 @@ export async function createDraftPayRun(ctx: ServiceContext, input: CreatePayRun
       ytd: await yearToDate(ctx, e.id, payDate),
     });
     stubs.push({
-      companyId: ctx.companyId, employeeId: e.id, hours,
-      employeeName: `${e.firstName} ${e.lastName}`, bankLast4: e.bankAccountLast4,
+      ...snapshot,
       regularPay: regularPay.toFixed2(), bonus: bonus.toFixed2(), gross: r.gross.toFixed2(),
       pensionable: r.gross.toFixed2(), insurable: r.gross.toFixed2(),
       cpp: r.cpp.toFixed2(), cpp2: r.cpp2.toFixed2(), ei: r.ei.toFixed2(),
@@ -104,16 +130,18 @@ export async function createDraftPayRun(ctx: ServiceContext, input: CreatePayRun
   const employerShare = sum("employerCpp").plus(sum("employerCpp2")).plus(sum("employerEi"));
   const remittance = employeeDeductions.plus(employerShare);
   const net = sum("net");
+  // Cheque and cash are paid by the employer directly, so only direct-deposit net pay is debited.
+  const depositNet = Money.sum(stubs.filter((s) => s.paymentMethod === "DIRECT_DEPOSIT").map((s) => s.net));
 
   const run = await ctx.tdb.payRun.create({
     data: {
-      companyId: ctx.companyId, payDate, periodStart, periodEnd, frequency: company.payFrequency, status: "DRAFT",
-      taxYear: stubs[0]!.taxYear,
+      companyId: ctx.companyId, payDate, periodStart, periodEnd, frequency: payFrequency, status: "DRAFT",
+      taxYear: stubs.find((s) => s.workerType === "EMPLOYEE")?.taxYear ?? payDate.getUTCFullYear(),
       totalGross: sum("gross").toFixed2(), totalNet: net.toFixed2(),
       totalEmployeeDeductions: employeeDeductions.toFixed2(),
       totalEmployerCost: sum("gross").plus(employerShare).toFixed2(),
       totalRemittance: remittance.toFixed2(),
-      totalFunding: net.plus(remittance).toFixed2(),
+      totalFunding: depositNet.plus(remittance).toFixed2(),
       createdById: ctx.actorId,
       stubs: { create: stubs.map(({ taxYear: _t, ...s }) => s) },
     },
@@ -168,17 +196,22 @@ export async function approvePayRun(ctx: ServiceContext, provider: PaymentsProvi
   });
   if (locked.count !== 1) throw new UserError("This pay run was already approved");
 
-  const transfer = await provider.debitEmployer(debitRequest(ctx, runId, run.totalFunding, funding));
-  await ctx.tdb.moneyMovement.create({
-    data: {
-      companyId: ctx.companyId, payRunId: runId, kind: "EMPLOYER_DEBIT", amount: run.totalFunding,
-      status: "PENDING", provider: provider.name, providerRef: transfer.id, idempotencyKey: transfer.idempotencyKey,
-    },
-  });
+  // Nothing to debit when everyone is paid by cheque/cash and nothing is owed to CRA.
+  let debitRef: string | null = null;
+  if (m(run.totalFunding).gt(0)) {
+    const transfer = await provider.debitEmployer(debitRequest(ctx, runId, run.totalFunding, funding));
+    debitRef = transfer.id;
+    await ctx.tdb.moneyMovement.create({
+      data: {
+        companyId: ctx.companyId, payRunId: runId, kind: "EMPLOYER_DEBIT", amount: run.totalFunding,
+        status: "PENDING", provider: provider.name, providerRef: transfer.id, idempotencyKey: transfer.idempotencyKey,
+      },
+    });
+  }
   await recordAudit(ctx.tdb, {
     companyId: ctx.companyId, actorId: ctx.actorId, actorIp: ctx.actorIp ?? null,
     action: "payrun.approved", entityType: "PayRun", entityId: runId,
-    changes: { after: { totalFunding: run.totalFunding.toString(), debitRef: transfer.id } },
+    changes: { after: { totalFunding: run.totalFunding.toString(), debitRef } },
   });
 }
 
@@ -197,34 +230,37 @@ export async function processFunding(ctx: ServiceContext, provider: PaymentsProv
   if (run.status !== "APPROVED") throw new UserError("Only approved pay runs can be processed");
   const funding = await companyFundingAccount(ctx);
   const debitMovement = run.movements.find((x) => x.kind === "EMPLOYER_DEBIT");
-  if (!debitMovement) throw new Error("Approved run has no employer debit");
+  if (!debitMovement && m(run.totalFunding).gt(0)) throw new Error("Approved run has no employer debit");
 
-  // Re-sending with the same idempotency key returns the existing transfer, never a second one.
-  let debit = await provider.debitEmployer(debitRequest(ctx, runId, run.totalFunding, funding));
-  if (provider instanceof FakePaymentsProvider) provider.settleAll();
-  debit = await provider.getTransfer(debit.id);
+  if (debitMovement) {
+    // Re-sending with the same idempotency key returns the existing transfer, never a second one.
+    let debit = await provider.debitEmployer(debitRequest(ctx, runId, run.totalFunding, funding));
+    if (provider instanceof FakePaymentsProvider) provider.settleAll();
+    debit = await provider.getTransfer(debit.id);
 
-  await ctx.tdb.moneyMovement.update({
-    where: { id: debitMovement.id },
-    data: { status: STATUS[debit.status], returnReason: debit.returnReason ?? null, providerRef: debit.id },
-  });
-  if (debit.status === "pending") return { status: "PENDING" as const };
-  if (debit.status !== "settled") {
-    await ctx.tdb.payRun.update({ where: { id: runId }, data: { status: "FUNDING_FAILED" } });
-    await recordAudit(ctx.tdb, {
-      companyId: ctx.companyId, actorId: "system", action: "payrun.funding_failed", entityType: "PayRun", entityId: runId,
-      changes: { after: { reason: debit.returnReason ?? debit.status } },
+    await ctx.tdb.moneyMovement.update({
+      where: { id: debitMovement.id },
+      data: { status: STATUS[debit.status], returnReason: debit.returnReason ?? null, providerRef: debit.id },
     });
-    return { status: "FUNDING_FAILED" as const, reason: debit.returnReason };
+    if (debit.status === "pending") return { status: "PENDING" as const };
+    if (debit.status !== "settled") {
+      await ctx.tdb.payRun.update({ where: { id: runId }, data: { status: "FUNDING_FAILED" } });
+      await recordAudit(ctx.tdb, {
+        companyId: ctx.companyId, actorId: "system", action: "payrun.funding_failed", entityType: "PayRun", entityId: runId,
+        changes: { after: { reason: debit.returnReason ?? debit.status } },
+      });
+      return { status: "FUNDING_FAILED" as const, reason: debit.returnReason };
+    }
   }
 
-  // Funds are in: pay employees.
+  // Funds are in: pay everyone on direct deposit. Cheque and cash are handed over by the employer.
   const employees = await ctx.tdb.employee.findMany({ where: { id: { in: run.stubs.map((s) => s.employeeId) } } });
   const byId = new Map(employees.map((e) => [e.id, e]));
   const payouts: { stubId: string; transfer: Transfer; amount: string }[] = [];
   for (const stub of run.stubs) {
-    if (!m(stub.net).gt(0)) continue;
+    if (!m(stub.net).gt(0) || stub.paymentMethod !== "DIRECT_DEPOSIT") continue;
     const e = byId.get(stub.employeeId)!;
+    if (!e.bankAccountEncrypted || !e.bankInstitution || !e.bankTransit) throw new UserError(`${stub.employeeName}: bank details are missing for direct deposit`);
     const transfer = await provider.payEmployee({
       idempotencyKey: `payrun:${runId}:payout:${stub.id}`, companyId: ctx.companyId, employeeId: e.id,
       account: { institution: e.bankInstitution, transit: e.bankTransit, account: decryptField(e.bankAccountEncrypted), holderName: stub.employeeName },
@@ -245,7 +281,7 @@ export async function processFunding(ctx: ServiceContext, provider: PaymentsProv
   }
 
   // Source deductions are held and remitted to CRA by the due date.
-  await ctx.tdb.remittance.create({
+  if (m(run.totalRemittance).gt(0)) await ctx.tdb.remittance.create({
     data: {
       companyId: ctx.companyId, payRunId: runId, agency: "CRA",
       periodMonth: isoDate(run.payDate).slice(0, 7), dueDate: remittanceDueDate(run.payDate), amount: run.totalRemittance,
@@ -277,7 +313,7 @@ export async function getPayRun(ctx: ServiceContext, runId: string) {
 export async function getPayStub(ctx: ServiceContext, stubId: string) {
   const stub = await ctx.tdb.payStub.findUnique({
     where: { id: stubId },
-    include: { payRun: true, employee: { select: { firstName: true, lastName: true, sinLast4: true, payType: true, payRate: true } } },
+    include: { payRun: true, employee: { select: { firstName: true, lastName: true, sinLast4: true, payType: true, payRate: true, businessNumber: true } } },
   });
   if (!stub) return null;
   const ytdWhere = {
@@ -289,4 +325,16 @@ export async function getPayStub(ctx: ServiceContext, stubId: string) {
     _sum: { gross: true, cpp: true, cpp2: true, ei: true, federalTax: true, provincialTax: true, net: true },
   });
   return { stub, ytd: ytd._sum };
+}
+
+/** Every payslip on a pay run, each with its year-to-date totals: for the combined download. */
+export async function getPayRunPayslips(ctx: ServiceContext, runId: string) {
+  const run = await ctx.tdb.payRun.findUnique({ where: { id: runId }, select: { id: true, stubs: { orderBy: { employeeName: "asc" }, select: { id: true } } } });
+  if (!run) return null;
+  const slips = [];
+  for (const s of run.stubs) {
+    const slip = await getPayStub(ctx, s.id);
+    if (slip) slips.push(slip);
+  }
+  return slips;
 }

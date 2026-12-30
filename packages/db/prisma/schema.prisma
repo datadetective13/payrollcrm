@@ -164,11 +164,19 @@ model Company {
   /// CRA payroll program account, e.g. 123456789RP0001
   craPayrollAccount String?
   province          Province
+  /// Business address (street, unit, city, postal code; province is above)
+  addressLine1      String?
+  addressLine2      String?
+  city              String?
+  postalCode        String?
+  phone             String?
+  contactEmail      String?
   stage             CompanyStage @default(TRIAL)
   locale            Locale       @default(en)
   createdAt         DateTime     @default(now())
   updatedAt         DateTime     @updatedAt
 
+  /// Default pay frequency for new employees (each employee has their own)
   payFrequency PayFrequency @default(BIWEEKLY)
 
   /// Company bank account for payroll debits (account number encrypted)
@@ -241,13 +249,25 @@ enum PayFrequency {
 }
 
 enum PayType {
-  SALARY
+  SALARY // employees: annual salary, divided by pays per year
   HOURLY
+  FIXED // contractors: a fixed amount each pay
 }
 
 enum EmployeeStatus {
   ACTIVE
-  TERMINATED
+  INACTIVE
+}
+
+enum WorkerType {
+  EMPLOYEE
+  CONTRACTOR // paid gross: no CPP, EI or income tax withheld
+}
+
+enum PaymentMethod {
+  DIRECT_DEPOSIT // sent through the payments provider
+  CHEQUE // paid by the employer directly; recorded only
+  CASH // paid by the employer directly; recorded only
 }
 
 model Employee {
@@ -258,20 +278,29 @@ model Employee {
   lastName     String
   email        String?
   province     Province       @default(ON)
+  workerType   WorkerType     @default(EMPLOYEE)
   status       EmployeeStatus @default(ACTIVE)
   startDate    DateTime       @db.Date
+  /// Last day worked. They can still get a final pay for a period that includes it.
+  endDate      DateTime?      @db.Date
+  payFrequency PayFrequency   @default(BIWEEKLY)
   payType      PayType
-  /// Annual salary (SALARY) or hourly rate (HOURLY)
+  /// Annual salary (SALARY), hourly rate (HOURLY) or amount per pay (FIXED)
   payRate      Decimal        @db.Decimal(14, 2)
   /// Default hours per pay period for hourly employees
   defaultHours Decimal?       @db.Decimal(8, 2)
 
-  sinEncrypted         String
-  sinLast4             String
-  bankInstitution      String
-  bankTransit          String
-  bankAccountEncrypted String
-  bankAccountLast4     String
+  /// Required for employees; optional for contractors
+  sinEncrypted         String?
+  sinLast4             String?
+  /// Contractors: business number or GST/HST registration
+  businessNumber       String?
+  paymentMethod        PaymentMethod @default(DIRECT_DEPOSIT)
+  /// Required for direct deposit only
+  bankInstitution      String?
+  bankTransit          String?
+  bankAccountEncrypted String?
+  bankAccountLast4     String?
 
   /// TD1 total claim amounts; null = basic personal amount
   td1FederalClaim Decimal? @db.Decimal(14, 2)
@@ -356,8 +385,11 @@ model PayStub {
   employerEi    Decimal  @db.Decimal(14, 2)
   /// Every CRA factor from the engine, for "explain this paystub"
   factors       Json
-  /// Snapshot of the employee's name and bank last 4 at the time of the run
+  /// Snapshot of the employee's name, type, payment method and bank last 4 at the time of the run
   employeeName  String
+  workerType    WorkerType    @default(EMPLOYEE)
+  paymentMethod PaymentMethod @default(DIRECT_DEPOSIT)
+  /// Empty when not paid by direct deposit
   bankLast4     String
 
   @@unique([payRunId, employeeId])

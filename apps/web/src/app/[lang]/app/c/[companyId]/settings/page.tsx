@@ -2,7 +2,7 @@ import { Suspense } from "react";
 import { ActionForm } from "@/components/action-form";
 import { companyContext, ROLES } from "@/lib/company";
 import { getDictionary } from "../../../../dictionaries";
-import { saveSettings } from "../actions";
+import { saveCompanyDetails, saveSettings } from "../actions";
 import { Loading } from "../loading-text";
 
 export default function SettingsPage({ params }: PageProps<"/[lang]/app/c/[companyId]/settings">) {
@@ -14,9 +14,43 @@ async function Settings({ params }: { params: PageProps<"/[lang]/app/c/[companyI
   const dict = await getDictionary();
   const t = dict.company.settings;
   const { company } = await companyContext(lang, companyId, ROLES.manage);
+  const d = dict.company.details;
+  const field = (name: keyof typeof company & string, label: string, props: React.InputHTMLAttributes<HTMLInputElement> = {}) => (
+    <div><label className="label" htmlFor={name}>{label}</label><input id={name} name={name} defaultValue={String(company[name] ?? "")} className="field" {...props} /></div>
+  );
   return (
-    <ActionForm action={saveSettings} submitLabel={dict.company.common.save} pendingLabel={dict.company.common.saving} className="card max-w-2xl space-y-5">
-      <h1 className="page-title">{t.title}</h1>
+    <div className="max-w-2xl space-y-6">
+    <ActionForm action={saveCompanyDetails} submitLabel={d.save} pendingLabel={dict.company.common.saving} className="card space-y-5">
+      <div>
+        <h1 className="page-title">{d.title}</h1>
+        <p className="muted mt-1">{d.help}</p>
+      </div>
+      <input type="hidden" name="lang" value={lang} />
+      <input type="hidden" name="companyId" value={companyId} />
+      <div className="grid gap-3 sm:grid-cols-2">
+        {field("legalName", d.legalName, { required: true, maxLength: 200, autoComplete: "organization" })}
+        {field("tradeName", d.tradeName, { maxLength: 200 })}
+      </div>
+      <div className="grid gap-3 sm:grid-cols-[2fr_1fr]">
+        {field("addressLine1", d.addressLine1, { required: true, maxLength: 200, autoComplete: "address-line1" })}
+        {field("addressLine2", d.addressLine2, { maxLength: 200, autoComplete: "address-line2" })}
+      </div>
+      <div className="grid gap-3 sm:grid-cols-3">
+        {field("city", d.city, { required: true, autoComplete: "address-level2" })}
+        <div>
+          <label className="label" htmlFor="province">{d.province}</label>
+          <input id="province" value={dict.provinces[company.province]} readOnly disabled className="field bg-slate-50 text-slate-500" />
+        </div>
+        {field("postalCode", d.postalCode, { required: true, maxLength: 7, placeholder: "M5V 2T6", autoComplete: "postal-code", className: "field uppercase" })}
+      </div>
+      <p className="-mt-3 text-xs text-slate-500">{d.provinceHelp}</p>
+      <div className="grid gap-3 sm:grid-cols-2">
+        {field("phone", d.phone, { type: "tel", autoComplete: "tel" })}
+        {field("contactEmail", d.contactEmail, { type: "email", autoComplete: "email" })}
+      </div>
+    </ActionForm>
+    <ActionForm action={saveSettings} submitLabel={dict.company.common.save} pendingLabel={dict.company.common.saving} className="card space-y-5">
+      <h2 className="page-title">{t.title}</h2>
       <input type="hidden" name="lang" value={lang} />
       <input type="hidden" name="companyId" value={companyId} />
       <div>
@@ -24,6 +58,7 @@ async function Settings({ params }: { params: PageProps<"/[lang]/app/c/[companyI
         <select id="payFrequency" name="payFrequency" defaultValue={company.payFrequency} className="field">
           {(["WEEKLY", "BIWEEKLY", "SEMIMONTHLY", "MONTHLY"] as const).map((f) => <option key={f} value={f}>{t.freq[f]}</option>)}
         </select>
+        <p className="mt-1 text-xs text-slate-500">{t.payFrequencyHelp}</p>
       </div>
       <div>
         <label className="label" htmlFor="craPayrollAccount">{t.cra}</label>
@@ -47,5 +82,6 @@ async function Settings({ params }: { params: PageProps<"/[lang]/app/c/[companyI
         <div><label className="label" htmlFor="padSignerName">{t.signer}</label><input id="padSignerName" name="padSignerName" required className="field" autoComplete="name" /></div>
       </fieldset>
     </ActionForm>
+    </div>
   );
 }

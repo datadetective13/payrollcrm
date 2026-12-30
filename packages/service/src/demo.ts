@@ -1,7 +1,7 @@
 import { encryptField, recordAudit, tenantDb, type PrismaClient } from "@payroll/db";
 import { FakePaymentsProvider } from "@payroll/payments";
 import type { ServiceContext } from "./context";
-import { updatePayrollSettings } from "./company";
+import { updateCompanyDetails, updatePayrollSettings } from "./company";
 import { createEmployee, type EmployeeInput } from "./employees";
 import { approvePayRun, createDraftPayRun, processFunding } from "./payruns";
 import { suggestPeriod } from "./periods";
@@ -17,6 +17,8 @@ const DEMO_EMPLOYEES: (EmployeeInput & { hours?: number })[] = [
   { firstName: "Gabriel", lastName: "Roy", startDate: "2026-02-16", payType: "HOURLY", payRate: "19.75", defaultHours: "60", sin: "344821004", bankInstitution: "815", bankTransit: "30021", bankAccount: "1187420" },
   { firstName: "Hannah", lastName: "Lee", startDate: "2025-06-09", payType: "HOURLY", payRate: "22.00", defaultHours: "80", sin: "454821000", bankInstitution: "004", bankTransit: "11807", bankAccount: "7302215" },
   { firstName: "Isaac", lastName: "Mensah", startDate: "2026-10-05", payType: "SALARY", payRate: "56000", sin: "524821006", bankInstitution: "001", bankTransit: "07788", bankAccount: "3390551" },
+  // A bookkeeping contractor, paid a fixed amount by cheque: no deductions.
+  { workerType: "CONTRACTOR", firstName: "Olivia", lastName: "Chen", startDate: "2025-01-06", payType: "FIXED", payRate: "850", paymentMethod: "CHEQUE", businessNumber: "812345678RT0001", email: "olivia@example.com" },
 ];
 
 const COMPANY_ACCOUNT = "4471902";
@@ -45,6 +47,11 @@ export async function createDemoCompany(db: PrismaClient, userId: string, actorI
     companyId: company.id, actorId: userId, actorIp, action: "company.created_demo", entityType: "Company", entityId: company.id,
   });
 
+  await updateCompanyDetails(ctx, {
+    legalName: "Maple Street Bakery Inc.", tradeName: "Maple Street Bakery",
+    addressLine1: "212 Maple Street", addressLine2: "Unit 4", city: "Toronto", postalCode: "M4M 2T6",
+    phone: "416-555-0142", contactEmail: "owner@maplestreetbakery.example",
+  });
   await updatePayrollSettings(ctx, {
     payFrequency: "BIWEEKLY", craPayrollAccount: "714263852RP0001",
     bankInstitution: "004", bankTransit: "12001", bankAccount: COMPANY_ACCOUNT,
@@ -73,7 +80,7 @@ export async function createDemoCompany(db: PrismaClient, userId: string, actorI
       .filter((e) => new Date(`${e.input.startDate}T00:00:00Z`) <= period.end)
       .map((e, k) => ({
         employeeId: e.row.id,
-        hours: e.input.payType === "HOURLY" ? String(Number(e.input.defaultHours) + (((i * 7 + k * 3) % 9) - 4)) : undefined,
+        hours: e.input.payType === "HOURLY" && e.input.defaultHours ? String(Number(e.input.defaultHours) + (((i * 7 + k * 3) % 9) - 4)) : undefined,
         bonus: holidayBonus ? "300" : undefined,
       }));
     const draft = { payDate: isoDate(payDate), periodStart: isoDate(period.start), periodEnd: isoDate(period.end), lines };
