@@ -50,6 +50,26 @@
       "tooMany": "Too many tries. Send a new code.",
       "slowDown": "Too many requests. Wait a minute, then try again.",
       "spam": "Can't find it? Check your spam folder."
+    },
+    "forgot": {
+      "link": "Forgot password?",
+      "title": "Reset your password",
+      "help": "Enter the email you sign in with. We'll send you a link to choose a new password.",
+      "button": "Email me a link",
+      "sent": "If there's an account for {email}, we've sent it a link to reset the password. The link works once, for 30 minutes.",
+      "spam": "Can't find it? Check your spam folder.",
+      "back": "Back to sign in"
+    },
+    "reset": {
+      "title": "Choose a new password",
+      "newPassword": "New password",
+      "confirm": "Type it again",
+      "mismatch": "The two passwords don't match.",
+      "button": "Save new password",
+      "done": "Your password is changed, and you've been signed out everywhere. Sign in with the new password: we'll email you a code as usual.",
+      "signIn": "Sign in",
+      "invalid": "This link has expired or was already used.",
+      "again": "Send a new link"
     }
   },
   "security": {

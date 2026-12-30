@@ -50,6 +50,26 @@
       "tooMany": "Trop d'essais. Demandez un nouveau code.",
       "slowDown": "Trop de demandes. Attendez une minute, puis réessayez.",
       "spam": "Vous ne le trouvez pas ? Vérifiez vos courriels indésirables."
+    },
+    "forgot": {
+      "link": "Mot de passe oublié ?",
+      "title": "Réinitialiser votre mot de passe",
+      "help": "Entrez l'adresse courriel avec laquelle vous vous connectez. Nous vous enverrons un lien pour choisir un nouveau mot de passe.",
+      "button": "M'envoyer un lien",
+      "sent": "S'il existe un compte pour {email}, nous lui avons envoyé un lien de réinitialisation. Le lien fonctionne une seule fois, pendant 30 minutes.",
+      "spam": "Vous ne le trouvez pas ? Vérifiez vos courriels indésirables.",
+      "back": "Retour à la connexion"
+    },
+    "reset": {
+      "title": "Choisir un nouveau mot de passe",
+      "newPassword": "Nouveau mot de passe",
+      "confirm": "Retapez-le",
+      "mismatch": "Les deux mots de passe ne correspondent pas.",
+      "button": "Enregistrer le nouveau mot de passe",
+      "done": "Votre mot de passe est changé et vous avez été déconnecté partout. Connectez-vous avec le nouveau mot de passe : nous vous enverrons un code par courriel comme d'habitude.",
+      "signIn": "Se connecter",
+      "invalid": "Ce lien a expiré ou a déjà été utilisé.",
+      "again": "Envoyer un nouveau lien"
     }
   },
   "security": {

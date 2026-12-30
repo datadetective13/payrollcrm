@@ -1,4 +1,5 @@
 "use client";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { EmailCodeStep, sendCode } from "@/components/email-code-step";
@@ -39,7 +40,13 @@ export function SignInForm({ lang, t }: { lang: Locale; t: Dictionary["auth"] })
   return (
     <form onSubmit={onPassword} className="space-y-4">
       <div><label className="label" htmlFor="email">{t.email}</label><input id="email" name="email" type="email" required className="field" autoComplete="email" /></div>
-      <div><label className="label" htmlFor="password">{t.password}</label><input id="password" name="password" type="password" required className="field" autoComplete="current-password" /></div>
+      <div>
+        <div className="flex items-baseline justify-between">
+          <label className="label" htmlFor="password">{t.password}</label>
+          <Link href={`/${lang}/forgot-password`} className="text-sm text-emerald-700 underline">{t.forgot.link}</Link>
+        </div>
+        <input id="password" name="password" type="password" required className="field" autoComplete="current-password" />
+      </div>
       {error && <p role="alert" className="text-sm text-red-700">{error}</p>}
       <button className="btn-primary w-full" disabled={pending}>{pending ? t.working : t.signInButton}</button>
     </form>

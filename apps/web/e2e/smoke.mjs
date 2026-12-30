@@ -1,7 +1,7 @@
 // End-to-end smoke test: locale routing, sign-up, emailed codes (confirm email, sign in),
 // company onboarding (server action). Run against a started server: `npm run e2e -w @payroll/web`.
 import { randomUUID } from "node:crypto";
-import { nextCode } from "./mailbox.mjs";
+import { nextCode, nextEmail } from "./mailbox.mjs";
 
 const BASE = process.env.E2E_BASE_URL ?? "http://localhost:3000";
 const jar = new Map();
@@ -91,6 +91,37 @@ r = await req("/en/app");
 check("dashboard after full sign-in", r.text.includes("Welcome, Ana"));
 r = await req("/api/auth/two-factor/verify-otp", { method: "POST", body: { code: mail.code } });
 check("a code works only once", r.status >= 400, String(r.status));
+
+// Forgot password: emailed one-time link, new password, signed out everywhere
+r = await req("/en/sign-in");
+check("sign-in page links to forgot password", r.text.includes("/en/forgot-password") && r.text.includes("Forgot password?"));
+r = await req("/en/forgot-password");
+check("forgot-password page renders", r.status === 200 && r.text.includes("Reset your password"));
+r = await req("/api/auth/request-password-reset", { method: "POST", body: { email: `nobody-${email}`, redirectTo: "/en/reset-password" } });
+check("unknown email gets the same answer (no account lookup)", r.status === 200 && r.json?.status === true, String(r.status));
+r = await req("/api/auth/request-password-reset", { method: "POST", body: { email, redirectTo: "/en/reset-password" } });
+const resetMail = await nextEmail(email);
+const link = /https?:\/\/\S+\/api\/auth\/reset-password\/\S+/.exec(resetMail.text)?.[0];
+check("reset link emailed in the account's language", r.status === 200 && resetMail.subject.startsWith("Réinitialiser") && !!link, resetMail.subject);
+r = await req(link.replace(/^https?:\/\/[^/]+/, ""));
+const token = r.location ? new URL(r.location, BASE).searchParams.get("token") : null;
+check("reset link opens the new-password page with a token", r.status === 302 && r.location?.includes("/en/reset-password?token=") && !!token, `${r.status} ${r.location}`);
+const newPassword = "brand-new-horse-battery";
+r = await req("/api/auth/reset-password", { method: "POST", body: { newPassword, token } });
+check("new password saved", r.status === 200, `${r.status} ${r.text.slice(0, 120)}`);
+r = await req("/api/auth/reset-password", { method: "POST", body: { newPassword: "another-new-password-1", token } });
+check("reset link works only once", r.status === 400, String(r.status));
+r = await req("/en/app");
+check("reset signs the account out", r.text.includes("/en/sign-in") || r.location?.includes("/en/sign-in"));
+jar.clear();
+await new Promise((res) => setTimeout(res, 11000)); // sign-in allows 3 tries per 10 s
+r = await req("/api/auth/sign-in/email", { method: "POST", body: { email, password } });
+check("old password no longer works", r.status === 401, String(r.status));
+r = await req("/api/auth/sign-in/email", { method: "POST", body: { email, password: newPassword } });
+check("new password works (then asks for the emailed code)", r.json?.twoFactorRedirect === true, r.text.slice(0, 120));
+await req("/api/auth/two-factor/send-otp", { method: "POST", body: {} });
+r = await req("/api/auth/two-factor/verify-otp", { method: "POST", body: { code: (await nextCode(email)).code } });
+check("signed in again after the reset", r.status === 200, String(r.status));
 
 // Create a company through the real onboarding form (server action, no-JS submission)
 r = await req("/en/app/onboarding");

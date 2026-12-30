@@ -76,3 +76,27 @@ export function codeEmail(to: string, name: string, code: string, opts: { locale
 </td></tr></table></body></html>`;
   return { to, subject, text, html };
 }
+
+/** "Reset your password" with a one-time link, in the person's language. */
+export function resetEmail(to: string, name: string, url: string, opts: { locale: string; minutes: number }): Email {
+  const fr = opts.locale === "fr";
+  const first = name.split(" ")[0] || name;
+  const hello = fr ? `Bonjour ${first},` : `Hi ${first},`;
+  const subject = fr ? "Réinitialiser votre mot de passe Payroll CRM" : "Reset your Payroll CRM password";
+  const why = fr ? "Quelqu'un a demandé à réinitialiser le mot de passe de votre compte Payroll CRM. Pour choisir un nouveau mot de passe, ouvrez ce lien :" : "Someone asked to reset the password for your Payroll CRM account. To choose a new password, open this link:";
+  const button = fr ? "Choisir un nouveau mot de passe" : "Choose a new password";
+  const expires = fr ? `Le lien fonctionne une seule fois et expire dans ${opts.minutes} minutes. Vous recevrez encore un code par courriel à la connexion.` : `The link works once and expires in ${opts.minutes} minutes. You'll still get a code by email when you sign in.`;
+  const notYou = fr ? "Si vous n'avez rien demandé, ignorez ce courriel : votre mot de passe ne change pas." : "If you didn't ask for this, ignore this email: your password stays the same.";
+  const text = `${hello}\n\n${why}\n\n${url}\n\n${expires}\n\n${notYou}\n\nPayroll CRM`;
+  const html = `<!doctype html><html lang="${fr ? "fr" : "en"}"><body style="margin:0;padding:24px;background:#f8fafc;font-family:Helvetica,Arial,sans-serif;color:#0f172a">
+<table role="presentation" width="100%" style="max-width:480px;margin:0 auto;background:#fff;border:1px solid #e2e8f0;border-radius:12px"><tr><td style="padding:28px">
+<p style="margin:0 0 4px;font-size:13px;color:#047857;font-weight:bold">Payroll CRM</p>
+<p style="margin:16px 0 8px">${escapeHtml(hello)}</p>
+<p style="margin:0 0 20px">${why}</p>
+<p style="margin:0 0 20px"><a href="${escapeHtml(url)}" style="display:inline-block;background:#047857;color:#fff;text-decoration:none;font-weight:bold;padding:12px 20px;border-radius:8px">${button}</a></p>
+<p style="margin:0 0 20px;font-size:13px;color:#475569;word-break:break-all">${escapeHtml(url)}</p>
+<p style="margin:0 0 20px;color:#475569">${expires}</p>
+<p style="margin:0;font-size:13px;color:#64748b">${notYou}</p>
+</td></tr></table></body></html>`;
+  return { to, subject, text, html };
+}

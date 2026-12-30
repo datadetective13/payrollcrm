@@ -5,10 +5,12 @@ import { APIError, createAuthMiddleware } from "better-auth/api";
 import { nextCookies } from "better-auth/next-js";
 import { twoFactor } from "better-auth/plugins/two-factor";
 import { getDb } from "@payroll/db";
-import { codeEmail, sendEmail } from "./email";
+import { codeEmail, resetEmail, sendEmail } from "./email";
 
 /** How long an emailed code works. */
 export const CODE_MINUTES = 10;
+/** How long a password-reset link works. */
+export const RESET_MINUTES = 30;
 
 function createAuth() {
   return betterAuth({
@@ -19,6 +21,15 @@ function createAuth() {
       minPasswordLength: 12,
       // The first emailed code confirms the address (see databaseHooks): no separate link.
       requireEmailVerification: false,
+      // "Forgot password?": a one-time link by email. Better Auth answers the same way whether
+      // or not the address has an account, so the form can't be used to find out who's a user.
+      resetPasswordTokenExpiresIn: RESET_MINUTES * 60,
+      // A reset signs the account out everywhere (someone else may know the old password).
+      revokeSessionsOnPasswordReset: true,
+      async sendResetPassword({ user, url }) {
+        const u = user as typeof user & { locale?: string | null };
+        await sendEmail(resetEmail(u.email, u.name, url, { locale: u.locale ?? "en", minutes: RESET_MINUTES }));
+      },
     },
     session: {
       expiresIn: 60 * 60 * 12, // 12h: this app holds payroll and banking data
