@@ -475,7 +475,74 @@
       "contractorsHelp": "Payés en entier, sans retenues. Ces totaux vont sur les feuillets T4A.",
       "payments": "Paiements",
       "totalPaid": "Total payé",
-      "bn": "NE / TPS/TVH"
+      "bn": "NE / TPS/TVH",
+      "hubHelp": "Choisissez un rapport à afficher, ou téléchargez-le en CSV (s'ouvre dans Excel) ou en PDF.",
+      "open": "Ouvrir",
+      "back": "Tous les rapports",
+      "downloadCsv": "Télécharger le CSV",
+      "downloadPdf": "Télécharger le PDF",
+      "cards": {
+        "register": {
+          "title": "Registre de paie par période",
+          "help": "Ce que chaque personne a reçu pour une paie ou sur une période : heures, brut, vacances, RPC, AE, impôt, net et coût pour l'employeur."
+        },
+        "annual": {
+          "title": "Registre de paie annuel",
+          "help": "Totaux cumulatifs par employé pour les paies versées."
+        },
+        "remittances": {
+          "title": "Versements à l'ARC (PD7A)",
+          "help": "Ce qui est dû à l'ARC chaque mois, avec les montants demandés sur la pièce de versement PD7A."
+        },
+        "contractors": {
+          "title": "Paiements aux entrepreneurs",
+          "help": "Ce que chaque entrepreneur a reçu dans l'année : la base des feuillets T4A."
+        }
+      },
+      "byRun": "Par paie",
+      "byRange": "Par période",
+      "payRun": "Paie",
+      "from": "Date de paie du",
+      "to": "Date de paie au",
+      "schedule": "Fréquence de paie",
+      "allSchedules": "Toutes les fréquences",
+      "noRuns": "Aucune paie pour l'instant. Lancez une paie, puis revenez ici.",
+      "rangeInvalid": "Choisissez une date de début égale ou antérieure à la date de fin.",
+      "rangeNote": "Paies versées dont la date de paie va du {from} au {to}.",
+      "draftNote": "Cette paie est un brouillon : les montants peuvent encore changer jusqu'à son approbation.",
+      "runsIncluded": "Paies incluses",
+      "people": "Personnes",
+      "peopleTable": "Par personne",
+      "name": "Nom",
+      "type": "Type",
+      "worker": {
+        "EMPLOYEE": "Employé",
+        "CONTRACTOR": "Entrepreneur"
+      },
+      "payDate": "Date de paie",
+      "period": "Période de paie",
+      "hours": "Heures",
+      "regular": "Salaire régulier",
+      "vacation": "Paie de vacances",
+      "bonus": "Prime",
+      "gross": "Salaire brut",
+      "cpp": "RPC",
+      "cpp2": "RPC2",
+      "ei": "AE",
+      "federalTax": "Impôt fédéral",
+      "provincialTax": "Impôt de l'Ontario",
+      "deductions": "Retenues",
+      "net": "Salaire net",
+      "employerCpp": "RPC employeur",
+      "employerEi": "AE employeur",
+      "cost": "Coût total",
+      "remittance": "Dû à l'ARC",
+      "incomeTax": "Impôt sur le revenu",
+      "generated": "Généré le {date}",
+      "page": "Page {n} de {total}",
+      "periodStart": "Début de période",
+      "periodEnd": "Fin de période",
+      "amountsCad": "Montants en dollars canadiens."
     },
     "details": {
       "title": "Renseignements sur l'entreprise",

@@ -475,7 +475,74 @@
       "contractorsHelp": "Paid in full with nothing withheld. These totals go on T4A slips.",
       "payments": "Payments",
       "totalPaid": "Total paid",
-      "bn": "BN / GST/HST"
+      "bn": "BN / GST/HST",
+      "hubHelp": "Pick a report to see it on screen, or download it as CSV (opens in Excel) or PDF.",
+      "open": "Open",
+      "back": "All reports",
+      "downloadCsv": "Download CSV",
+      "downloadPdf": "Download PDF",
+      "cards": {
+        "register": {
+          "title": "Pay period register",
+          "help": "What each person was paid on a pay run, or over any dates: hours, gross, vacation, CPP, EI, tax, net and the employer's cost."
+        },
+        "annual": {
+          "title": "Annual payroll register",
+          "help": "Year-to-date totals per employee for paid pay runs."
+        },
+        "remittances": {
+          "title": "CRA remittances (PD7A)",
+          "help": "What's owed to CRA each month, with the figures the PD7A voucher asks for."
+        },
+        "contractors": {
+          "title": "Contractor payments",
+          "help": "What each contractor was paid in the year: the basis for T4A slips."
+        }
+      },
+      "byRun": "By pay run",
+      "byRange": "By date range",
+      "payRun": "Pay run",
+      "from": "From pay date",
+      "to": "To pay date",
+      "schedule": "Pay schedule",
+      "allSchedules": "All schedules",
+      "noRuns": "No pay runs yet. Run payroll first, then come back here.",
+      "rangeInvalid": "Choose a start date on or before the end date.",
+      "rangeNote": "Paid pay runs with a pay date from {from} to {to}.",
+      "draftNote": "This pay run is a draft: the amounts can still change until it's approved.",
+      "runsIncluded": "Pay runs included",
+      "people": "People",
+      "peopleTable": "By person",
+      "name": "Name",
+      "type": "Type",
+      "worker": {
+        "EMPLOYEE": "Employee",
+        "CONTRACTOR": "Contractor"
+      },
+      "payDate": "Pay date",
+      "period": "Pay period",
+      "hours": "Hours",
+      "regular": "Regular pay",
+      "vacation": "Vacation pay",
+      "bonus": "Bonus",
+      "gross": "Gross pay",
+      "cpp": "CPP",
+      "cpp2": "CPP2",
+      "ei": "EI",
+      "federalTax": "Federal tax",
+      "provincialTax": "Ontario tax",
+      "deductions": "Deductions",
+      "net": "Net pay",
+      "employerCpp": "Employer CPP",
+      "employerEi": "Employer EI",
+      "cost": "Total cost",
+      "remittance": "Owed to CRA",
+      "incomeTax": "Income tax",
+      "generated": "Generated {date}",
+      "page": "Page {n} of {total}",
+      "periodStart": "Period start",
+      "periodEnd": "Period end",
+      "amountsCad": "Amounts in Canadian dollars."
     },
     "details": {
       "title": "Company details",

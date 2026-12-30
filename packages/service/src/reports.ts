@@ -1,3 +1,4 @@
+import { recordAudit, type PayFrequency } from "@payroll/db";
 import { Money } from "@payroll/payroll-engine";
 import type { ServiceContext } from "./context";
 
@@ -81,4 +82,102 @@ export async function remittanceSummary(ctx: ServiceContext, year: number) {
     months.get(month)!.employeesLastPeriod = people.size;
   }
   return [...months.values()];
+}
+
+/** One pay run, or every paid run with a pay date in a range (optionally one pay schedule). */
+export type RegisterFilter = { runId: string } | { from: Date; to: Date; frequency?: PayFrequency };
+
+const REGISTER_KEYS = [
+  "regular", "vacation", "bonus", "gross", "cpp", "cpp2", "ei", "federalTax", "provincialTax", "deductions", "net",
+  "employerCpp", "employerEi", "cost",
+] as const;
+export type RegisterAmounts = Record<(typeof REGISTER_KEYS)[number], Money>;
+export interface RegisterRow extends RegisterAmounts {
+  employeeId: string;
+  employeeName: string;
+  workerType: "EMPLOYEE" | "CONTRACTOR";
+  pays: number;
+  /** null when nobody on the row was paid by the hour */
+  hours: Money | null;
+}
+
+const zeroAmounts = (): RegisterAmounts => Object.fromEntries(REGISTER_KEYS.map((k) => [k, Money.zero()])) as RegisterAmounts;
+
+/**
+ * Pay period register: what each person was paid on one pay run, or summed over a date range,
+ * with the employer's share and the total cost. Contractors are listed with nothing withheld.
+ * Returns null when a requested pay run isn't in this company.
+ */
+export async function payPeriodRegister(ctx: ServiceContext, filter: RegisterFilter) {
+  const where = "runId" in filter
+    ? { id: filter.runId }
+    : { status: "PAID" as const, payDate: { gte: filter.from, lte: filter.to }, ...(filter.frequency ? { frequency: filter.frequency } : {}) };
+  const runs = await ctx.tdb.payRun.findMany({
+    where,
+    orderBy: [{ payDate: "asc" }, { createdAt: "asc" }],
+    include: { stubs: { orderBy: { employeeName: "asc" } } },
+  });
+  if ("runId" in filter && runs.length === 0) return null;
+
+  const rows = new Map<string, RegisterRow>();
+  const totals = { ...zeroAmounts(), hours: null as Money | null, pays: 0 };
+  const runSummaries = runs.map((run) => {
+    let gross = Money.zero(), net = Money.zero(), cost = Money.zero();
+    for (const s of run.stubs) {
+      const a: RegisterAmounts = {
+        regular: m(s.regularPay), vacation: m(s.vacationPay), bonus: m(s.bonus), gross: m(s.gross),
+        cpp: m(s.cpp), cpp2: m(s.cpp2), ei: m(s.ei), federalTax: m(s.federalTax), provincialTax: m(s.provincialTax),
+        deductions: Money.sum([s.cpp, s.cpp2, s.ei, s.federalTax, s.provincialTax].map((x) => x.toString())),
+        net: m(s.net), employerCpp: m(s.employerCpp).plus(m(s.employerCpp2)), employerEi: m(s.employerEi),
+        cost: Money.sum([s.gross, s.employerCpp, s.employerCpp2, s.employerEi].map((x) => x.toString())),
+      };
+      const row = rows.get(s.employeeId) ?? { employeeId: s.employeeId, employeeName: s.employeeName, workerType: s.workerType, pays: 0, hours: null, ...zeroAmounts() };
+      row.employeeName = s.employeeName; // latest name wins
+      row.pays++;
+      totals.pays++;
+      if (s.hours !== null) {
+        row.hours = (row.hours ?? Money.zero()).plus(m(s.hours));
+        totals.hours = (totals.hours ?? Money.zero()).plus(m(s.hours));
+      }
+      for (const k of REGISTER_KEYS) {
+        row[k] = row[k].plus(a[k]);
+        totals[k] = totals[k].plus(a[k]);
+      }
+      rows.set(s.employeeId, row);
+      gross = gross.plus(a.gross);
+      net = net.plus(a.net);
+      cost = cost.plus(a.cost);
+    }
+    return {
+      id: run.id, payDate: run.payDate, periodStart: run.periodStart, periodEnd: run.periodEnd, frequency: run.frequency,
+      status: run.status, people: run.stubs.length, gross, net, remittance: m(run.totalRemittance), cost,
+    };
+  });
+  return {
+    runs: runSummaries,
+    rows: [...rows.values()].sort((a, b) => a.employeeName.localeCompare(b.employeeName)),
+    totals,
+  };
+}
+
+/** Pay runs to pick from in reports, newest first. */
+export async function reportPayRuns(ctx: ServiceContext) {
+  return ctx.tdb.payRun.findMany({
+    orderBy: [{ payDate: "desc" }, { createdAt: "desc" }],
+    select: { id: true, payDate: true, periodStart: true, periodEnd: true, frequency: true, status: true },
+  });
+}
+
+/** Years with any pay run, plus the current year, newest first. */
+export async function reportYears(ctx: ServiceContext, today = new Date()) {
+  const runs = await ctx.tdb.payRun.findMany({ distinct: ["taxYear"], select: { taxYear: true } });
+  return [...new Set([today.getUTCFullYear(), ...runs.map((r) => r.taxYear)])].sort((a, b) => b - a);
+}
+
+/** Audit trail for report downloads: they carry pay details for everyone on payroll. */
+export async function recordReportExport(ctx: ServiceContext, report: string, format: string, filters: Record<string, string>) {
+  await recordAudit(ctx.tdb, {
+    companyId: ctx.companyId, actorId: ctx.actorId, actorIp: ctx.actorIp ?? null,
+    action: "report.exported", entityType: "Report", entityId: report, changes: { after: { format, ...filters } },
+  });
 }

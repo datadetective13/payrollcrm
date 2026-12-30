@@ -164,8 +164,33 @@ const pages = (allBytes.toString("latin1").match(/\/Type\s*\/Page[^s]/g) ?? []).
 check("all payslips download as one PDF, a page each", allPdf.status === 200 && allBytes.subarray(0, 5).toString() === "%PDF-" && pages === 6, `pages=${pages}`);
 r = await submitForm(`/en/app/c/${companyPath.split("/").pop()}/employees/${eveId}`, "Delete permanently").catch(() => ({ status: 0 }));
 check("someone who has been paid has no delete button", r.status === 0);
-const reports = await get(`${companyPath}/reports?year=2026`);
-check("reports: register lists employees, PD7A row for 2026-12, contractor payments", reports.text.includes("Dev Patel") && reports.text.includes("2026-12") && reports.text.includes("Employees in last pay period") && reports.text.includes("Contractor payments") && reports.text.includes("812345678RT0001"));
+const hub = await get(`${companyPath}/reports`);
+check("reports hub lists the four reports", ["Pay period register", "Annual payroll register", "CRA remittances (PD7A)", "Contractor payments"].every((x) => hub.text.includes(x)) && hub.text.includes(`${companyPath}/reports/register`));
+const register = await get(`${companyPath}/reports/register`);
+check("pay period register defaults to the last paid run and lists everyone", register.status === 200 && register.text.includes("Dev Patel") && register.text.includes("Contractor") && register.text.includes("Employer CPP") && register.text.includes("Total cost") && register.text.includes("Dec 24, 2026"));
+const ranged = await get(`${companyPath}/reports/register?mode=range&from=2026-12-01&to=2026-12-31`);
+check("register over a date range lists the pay runs included", ranged.text.includes("Pay runs included") && ranged.text.includes("Dev Patel"));
+const badRange = await get(`${companyPath}/reports/register?mode=range&from=2026-12-31&to=2026-12-01`);
+check("register rejects a backwards date range", badRange.text.includes("Choose a start date on or before the end date.") && !badRange.text.includes("Download CSV"));
+const csv = await fetch(`${BASE}${companyPath}/reports/register/download?mode=range&from=2026-12-01&to=2026-12-31&format=csv`, { headers: { cookie: cookie() } });
+const csvText = await csv.text();
+const csvLines = csvText.replace(/^\uFEFF/, "").split("\r\n");
+check("register downloads as CSV with plain numbers", csv.status === 200 && (csv.headers.get("content-type") ?? "").startsWith("text/csv") && /filename="payroll-register-2026-12-01-to-2026-12-31\.csv"/.test(csv.headers.get("content-disposition") ?? "") && csvLines[0].startsWith("Name,Type,Pays,Hours,Regular pay") && csvLines.some((l) => l.startsWith("Dev Patel,Employee,1,")) && /,\d+\.\d{2}(,|$)/.test(csvLines[1] ?? ""), csvLines.slice(0, 2).join(" | "));
+const regPdf = await fetch(`${BASE}${companyPath}/reports/register/download?format=pdf`, { headers: { cookie: cookie() } });
+const regPdfBytes = Buffer.from(await regPdf.arrayBuffer());
+check("register downloads as PDF", regPdf.status === 200 && regPdf.headers.get("content-type") === "application/pdf" && regPdfBytes.subarray(0, 5).toString() === "%PDF-");
+const remits = await get(`${companyPath}/reports/remittances?year=2026`);
+check("PD7A report: December row with employees in last pay period", remits.text.includes("December 2026") && remits.text.includes("Employees in last pay period"));
+const contractorsReport = await get(`${companyPath}/reports/contractors?year=2026`);
+check("contractor payments report shows the business number", contractorsReport.text.includes("812345678RT0001"));
+const annual = await get(`${companyPath}/reports/annual?year=2026`);
+check("annual register lists employees only", annual.text.includes("Dev Patel") && !annual.text.includes("812345678RT0001"));
+const frReport = await get(`${companyPath.replace("/en/", "/fr/")}/reports/register`);
+check("register in French", frReport.text.includes("Registre de paie par période") && frReport.text.includes("Coût total"));
+const pdfA = await fetch(`${BASE}${companyPath}/reports/remittances/download?year=2026&format=pdf`, { headers: { cookie: cookie() } });
+const badFormat = await fetch(`${BASE}${companyPath}/reports/remittances/download?year=2026&format=xls`, { headers: { cookie: cookie() } });
+const badReport = await fetch(`${BASE}${companyPath}/reports/nope/download?format=csv`, { headers: { cookie: cookie() } });
+check("PD7A downloads as PDF; unknown formats and reports are not found", pdfA.status === 200 && badFormat.status === 404 && badReport.status === 404, `${pdfA.status} ${badFormat.status} ${badReport.status}`);
 
 // 7. Demo company: 6 months of history and a dashboard with things to look at
 r = await submitForm("/en/app", "Create demo company");
@@ -189,6 +214,9 @@ const blocked = await get(runPath);
 check("another account gets not-found for this pay run", !blocked.text.includes("Dev Patel"));
 const blockedPdf = await fetch(`${BASE}${runPath}/payslips/pdf`, { redirect: "manual", headers: { cookie: cookie() } });
 const blockedBody = Buffer.from(await blockedPdf.arrayBuffer());
+const blockedReport = await fetch(`${BASE}${companyPath}/reports/register/download?format=csv`, { redirect: "manual", headers: { cookie: cookie() } });
+const blockedReportText = await blockedReport.text();
+check("another account can't download reports", blockedReport.status !== 200 && !blockedReportText.includes("Dev Patel"), String(blockedReport.status));
 check("another account can't download the payslips PDF", blockedPdf.status !== 200 && blockedBody.subarray(0, 5).toString() !== "%PDF-", String(blockedPdf.status));
 
 console.log(results.join("\n"));

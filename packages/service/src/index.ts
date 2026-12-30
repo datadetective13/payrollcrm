@@ -13,7 +13,10 @@ export {
   yearsOfService, vacationRateFor, createDraftPayRun, deleteDraftPayRun, approvePayRun, processFunding, listPayRuns, getPayRun, getPayStub, getPayRunPayslips,
   type CreatePayRunInput, type PayRunLineInput,
 } from "./payruns";
-export { payrollRegister, remittanceSummary, contractorPayments } from "./reports";
+export {
+  payrollRegister, remittanceSummary, contractorPayments, payPeriodRegister, reportPayRuns, reportYears, recordReportExport,
+  type RegisterFilter, type RegisterRow,
+} from "./reports";
 export { suggestPeriod, remittanceDueDate, engineFrequency } from "./periods";
 export { normalizeSin, isoDate } from "./validation";
 export { createDemoCompany, lastBiweeklyPayday } from "./demo";
