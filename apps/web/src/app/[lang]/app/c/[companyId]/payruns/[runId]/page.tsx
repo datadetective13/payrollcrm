@@ -3,7 +3,7 @@ import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { getPayRun, isReadyForPayroll, remittanceDueDate } from "@payroll/service";
 import { ActionForm } from "@/components/action-form";
-import { AlertIcon, CheckCircleIcon, CheckIcon, ClockIcon, FastForwardIcon, PrintIcon, XCircleIcon } from "@/components/icons";
+import { AlertIcon, CheckCircleIcon, CheckIcon, ClockIcon, DownloadIcon, FastForwardIcon, PrintIcon, XCircleIcon } from "@/components/icons";
 import { StatusBadge } from "@/components/status-badge";
 import { Stepper } from "@/components/stepper";
 import { can, companyContext } from "@/lib/company";
@@ -158,8 +158,9 @@ async function PayRun({ params }: { params: Props["params"] }) {
         <p className="flex items-start gap-2 rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900"><AlertIcon className="h-5 w-5 shrink-0" />{t.returnedHelp}</p>
       )}
 
-      <div className="flex justify-end">
-        <Link href={`${base}/payruns/${run.id}/payslips`} className="btn-secondary gap-2"><PrintIcon className="h-4 w-4" />{t.downloadAll}</Link>
+      <div className="flex flex-wrap justify-end gap-2">
+        <Link href={`${base}/payruns/${run.id}/payslips`} className="btn-secondary gap-2"><PrintIcon className="h-4 w-4" />{dict.company.payslip.printView}</Link>
+        <a href={`${base}/payruns/${run.id}/payslips/pdf`} className="btn-primary gap-2" download><DownloadIcon className="h-4 w-4" />{dict.company.payslip.downloadAll}</a>
       </div>
       <section className="card overflow-x-auto p-0">
         <table className="w-full text-sm">
@@ -173,6 +174,7 @@ async function PayRun({ params }: { params: Props["params"] }) {
                 <tr key={s.id} className="hover:bg-slate-50">
                   <td className="td font-medium">
                     {s.employeeName}
+                    {Number(s.vacationPay) > 0 && <span className="ml-2 rounded bg-sky-50 px-1.5 py-0.5 text-xs font-normal text-sky-800">+{dict.company.employees.vacationTitle} {money(lang, s.vacationPay)}</span>}
                     {Number(s.bonus) > 0 && <span className="ml-2 rounded bg-emerald-50 px-1.5 py-0.5 text-xs font-normal text-emerald-800">+{t.bonus} {money(lang, s.bonus)}</span>}
                     {back && <span className="ml-2 rounded bg-red-50 px-1.5 py-0.5 text-xs font-normal text-red-700">{t.mstatus.RETURNED}</span>}
                     {s.workerType === "CONTRACTOR" && <span className="ml-2 rounded bg-orange-50 px-1.5 py-0.5 text-xs font-normal text-orange-800">{dict.company.employees.contractor}</span>}

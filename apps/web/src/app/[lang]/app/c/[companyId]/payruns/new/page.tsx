@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { Suspense } from "react";
-import { frequenciesInUse, nextPayday, PAY_FREQUENCIES, payRunCandidates, suggestPeriod } from "@payroll/service";
+import { frequenciesInUse, nextPayday, PAY_FREQUENCIES, payRunCandidates, suggestPeriod, vacationBalances } from "@payroll/service";
 import type { PayFrequency } from "@payroll/db";
 import { ActionForm } from "@/components/action-form";
 import { ArrowRightIcon } from "@/components/icons";
@@ -35,6 +35,8 @@ async function NewPayRun({ params, searchParams }: { params: Props["params"]; se
   const payDate = await nextPayday(ctx, frequency);
   const period = suggestPeriod(payDate, frequency);
   const people = await payRunCandidates(ctx, frequency, period.start, period.end);
+  const banked = await vacationBalances(ctx, people.filter((x) => x.vacationMode === "ACCRUED").map((x) => x.id));
+  const anyBanked = people.some((x) => x.vacationMode === "ACCRUED");
   const base = `/${lang}/app/c/${companyId}`;
 
   return (
@@ -73,6 +75,7 @@ async function NewPayRun({ params, searchParams }: { params: Props["params"]; se
               <thead className="border-b bg-slate-50"><tr>
                 <th className="th w-12">{t.include}</th><th className="th">{t.employee}</th><th className="th">{e.pay}</th>
                 <th className="th">{t.paidByCol}</th><th className="th">{t.hours}</th><th className="th">{t.bonus}</th>
+                {anyBanked && <th className="th">{t.vacationPayout}</th>}
               </tr></thead>
               <tbody className="divide-y">
                 {people.map((x) => (
@@ -94,6 +97,16 @@ async function NewPayRun({ params, searchParams }: { params: Props["params"]; se
                     <td className="td text-slate-600">{e.method[x.paymentMethod]}</td>
                     <td className="td">{x.payType === "HOURLY" ? <input name={`hours.${x.id}`} defaultValue={x.defaultHours?.toString() ?? ""} inputMode="decimal" className="field w-24" aria-label={t.hours} /> : <span className="text-slate-400">—</span>}</td>
                     <td className="td"><div className="relative w-32"><span className="pointer-events-none absolute left-3 top-2 text-sm text-slate-400">$</span><input name={`bonus.${x.id}`} inputMode="decimal" placeholder="0.00" className="field pl-6" aria-label={t.bonus} /></div></td>
+                    {anyBanked && (
+                      <td className="td">
+                        {x.vacationMode === "ACCRUED" ? (
+                          <div className="w-32">
+                            <div className="relative"><span className="pointer-events-none absolute left-3 top-2 text-sm text-slate-400">$</span><input name={`vacationPayout.${x.id}`} inputMode="decimal" placeholder="0.00" className="field pl-6" aria-label={t.vacationPayout} /></div>
+                            <p className="mt-1 text-xs text-slate-500">{fmt(t.banked, { amount: money(lang, banked.get(x.id) ?? "0") })}</p>
+                          </div>
+                        ) : <span className="text-slate-400">—</span>}
+                      </td>
+                    )}
                   </tr>
                 ))}
               </tbody>

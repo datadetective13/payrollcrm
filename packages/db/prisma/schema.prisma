@@ -264,6 +264,12 @@ enum WorkerType {
   CONTRACTOR // paid gross: no CPP, EI or income tax withheld
 }
 
+enum VacationMode {
+  PAID_OUT // vacation pay (4%/6%) added to every pay
+  ACCRUED // banked each pay, paid out when taken
+  TIME_OFF // salaried: time off with regular salary, no vacation pay line
+}
+
 enum PaymentMethod {
   DIRECT_DEPOSIT // sent through the payments provider
   CHEQUE // paid by the employer directly; recorded only
@@ -271,24 +277,33 @@ enum PaymentMethod {
 }
 
 model Employee {
-  id           String         @id @default(uuid(7))
-  companyId    String
-  company      Company        @relation(fields: [companyId], references: [id], onDelete: Restrict)
-  firstName    String
-  lastName     String
-  email        String?
-  province     Province       @default(ON)
-  workerType   WorkerType     @default(EMPLOYEE)
-  status       EmployeeStatus @default(ACTIVE)
-  startDate    DateTime       @db.Date
+  id              String         @id @default(uuid(7))
+  companyId       String
+  company         Company        @relation(fields: [companyId], references: [id], onDelete: Restrict)
+  firstName       String
+  lastName        String
+  email           String?
+  /// Job title, shown on payslips
+  occupation      String?
+  /// Home address, shown on payslips
+  addressLine1    String?
+  addressLine2    String?
+  city            String?
+  addressProvince Province?
+  postalCode      String?
+  /// Province of employment (for tax)
+  province        Province       @default(ON)
+  workerType      WorkerType     @default(EMPLOYEE)
+  status          EmployeeStatus @default(ACTIVE)
+  startDate       DateTime       @db.Date
   /// Last day worked. They can still get a final pay for a period that includes it.
-  endDate      DateTime?      @db.Date
-  payFrequency PayFrequency   @default(BIWEEKLY)
-  payType      PayType
+  endDate         DateTime?      @db.Date
+  payFrequency    PayFrequency   @default(BIWEEKLY)
+  payType         PayType
   /// Annual salary (SALARY), hourly rate (HOURLY) or amount per pay (FIXED)
-  payRate      Decimal        @db.Decimal(14, 2)
+  payRate         Decimal        @db.Decimal(14, 2)
   /// Default hours per pay period for hourly employees
-  defaultHours Decimal?       @db.Decimal(8, 2)
+  defaultHours    Decimal?       @db.Decimal(8, 2)
 
   /// Required for employees; optional for contractors
   sinEncrypted         String?
@@ -308,6 +323,10 @@ model Employee {
   additionalTax   Decimal  @default(0) @db.Decimal(14, 2)
   cppExempt       Boolean  @default(false)
   eiExempt        Boolean  @default(false)
+
+  vacationMode VacationMode @default(TIME_OFF)
+  /// e.g. 0.04; null = Ontario minimum: 4%, 6% from 5 years of service
+  vacationRate Decimal?     @db.Decimal(5, 4)
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -368,29 +387,37 @@ model PayStub {
   employeeId String
   employee   Employee @relation(fields: [employeeId], references: [id], onDelete: Restrict)
 
-  hours         Decimal? @db.Decimal(8, 2)
-  regularPay    Decimal  @db.Decimal(14, 2)
-  bonus         Decimal  @db.Decimal(14, 2)
-  gross         Decimal  @db.Decimal(14, 2)
-  pensionable   Decimal  @db.Decimal(14, 2)
-  insurable     Decimal  @db.Decimal(14, 2)
-  cpp           Decimal  @db.Decimal(14, 2)
-  cpp2          Decimal  @db.Decimal(14, 2)
-  ei            Decimal  @db.Decimal(14, 2)
-  federalTax    Decimal  @db.Decimal(14, 2)
-  provincialTax Decimal  @db.Decimal(14, 2)
-  net           Decimal  @db.Decimal(14, 2)
-  employerCpp   Decimal  @db.Decimal(14, 2)
-  employerCpp2  Decimal  @db.Decimal(14, 2)
-  employerEi    Decimal  @db.Decimal(14, 2)
+  hours           Decimal?      @db.Decimal(8, 2)
+  regularPay      Decimal       @db.Decimal(14, 2)
+  /// Vacation pay paid this pay (included in gross): the % paid out, or accrued vacation taken
+  vacationPay     Decimal       @default(0) @db.Decimal(14, 2)
+  /// Accrued (banked) this pay, not paid; and the part of vacationPay drawn from the bank
+  vacationAccrued Decimal       @default(0) @db.Decimal(14, 2)
+  vacationTaken   Decimal       @default(0) @db.Decimal(14, 2)
+  vacationRate    Decimal?      @db.Decimal(5, 4)
+  bonus           Decimal       @db.Decimal(14, 2)
+  gross           Decimal       @db.Decimal(14, 2)
+  pensionable     Decimal       @db.Decimal(14, 2)
+  insurable       Decimal       @db.Decimal(14, 2)
+  cpp             Decimal       @db.Decimal(14, 2)
+  cpp2            Decimal       @db.Decimal(14, 2)
+  ei              Decimal       @db.Decimal(14, 2)
+  federalTax      Decimal       @db.Decimal(14, 2)
+  provincialTax   Decimal       @db.Decimal(14, 2)
+  net             Decimal       @db.Decimal(14, 2)
+  employerCpp     Decimal       @db.Decimal(14, 2)
+  employerCpp2    Decimal       @db.Decimal(14, 2)
+  employerEi      Decimal       @db.Decimal(14, 2)
   /// Every CRA factor from the engine, for "explain this paystub"
-  factors       Json
+  factors         Json
   /// Snapshot of the employee's name, type, payment method and bank last 4 at the time of the run
-  employeeName  String
-  workerType    WorkerType    @default(EMPLOYEE)
-  paymentMethod PaymentMethod @default(DIRECT_DEPOSIT)
+  employeeName    String
+  workerType      WorkerType    @default(EMPLOYEE)
+  paymentMethod   PaymentMethod @default(DIRECT_DEPOSIT)
   /// Empty when not paid by direct deposit
-  bankLast4     String
+  bankLast4       String
+  bankInstitution String?
+  occupation      String?
 
   @@unique([payRunId, employeeId])
   @@index([companyId, employeeId])

@@ -17,6 +17,7 @@ export const ClockIcon = (p: P) => base(<><circle cx="12" cy="12" r="9" /><path 
 export const XCircleIcon = (p: P) => base(<><circle cx="12" cy="12" r="9" /><path d="m9 9 6 6M15 9l-6 6" /></>, p);
 export const ArrowRightIcon = (p: P) => base(<path d="M5 12h14M13 6l6 6-6 6" />, p);
 export const FastForwardIcon = (p: P) => base(<><path d="M4 6.5v11l7.5-5.5L4 6.5Z" /><path d="M12.5 6.5v11L20 12l-7.5-5.5Z" /></>, p);
+export const DownloadIcon = (p: P) => base(<><path d="M12 3v12" /><path d="m7 10 5 5 5-5" /><path d="M5 21h14" /></>, p);
 export const PrintIcon = (p: P) => base(<><path d="M6 9V3h12v6" /><rect x="3" y="9" width="18" height="8" rx="2" /><path d="M6 14h12v7H6z" /></>, p);
 export const SparkIcon = (p: P) => base(<path d="M12 3v4M12 17v4M3 12h4M17 12h4M6 6l2.5 2.5M15.5 15.5 18 18M6 18l2.5-2.5M15.5 8.5 18 6" />, p);
 export const LockIcon = (p: P) => base(<><rect x="4.5" y="10.5" width="15" height="10" rx="2" /><path d="M8 10.5V7a4 4 0 0 1 8 0v3.5" /></>, p);

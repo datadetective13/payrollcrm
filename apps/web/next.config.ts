@@ -5,6 +5,8 @@ import type { NextConfig } from "next";
 const nextConfig: NextConfig = {
   cacheComponents: true,
   partialPrefetching: true,
+  // The PDF renderer runs as plain Node code on the server (payslip downloads), not bundled.
+  serverExternalPackages: ["@react-pdf/renderer"],
   transpilePackages: ["@payroll/db", "@payroll/payroll-engine", "@payroll/payments", "@payroll/service"],
   turbopack: {
     rules: {

@@ -2,7 +2,7 @@ export type { ServiceContext } from "./context";
 export { UserError } from "./errors";
 export {
   createEmployee, updateEmployee, deactivateEmployee, reactivateEmployee, deleteEmployee, listEmployees, getEmployee,
-  payRunCandidates, frequenciesInUse, activeWhere, isActive, eligibleForPeriod, startOfToday,
+  payRunCandidates, frequenciesInUse, vacationBalances, VACATION_MODES, activeWhere, isActive, eligibleForPeriod, startOfToday,
   PAY_FREQUENCIES, PAYMENT_METHODS, PAY_TYPES, type EmployeeInput, type EmployeeFilter,
 } from "./employees";
 export {
@@ -10,7 +10,7 @@ export {
   type CompanyPayrollSettings, type CompanyDetailsInput,
 } from "./company";
 export {
-  createDraftPayRun, deleteDraftPayRun, approvePayRun, processFunding, listPayRuns, getPayRun, getPayStub, getPayRunPayslips,
+  yearsOfService, vacationRateFor, createDraftPayRun, deleteDraftPayRun, approvePayRun, processFunding, listPayRuns, getPayRun, getPayStub, getPayRunPayslips,
   type CreatePayRunInput, type PayRunLineInput,
 } from "./payruns";
 export { payrollRegister, remittanceSummary, contractorPayments } from "./reports";

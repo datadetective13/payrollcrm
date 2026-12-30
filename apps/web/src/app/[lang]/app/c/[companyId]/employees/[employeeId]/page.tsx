@@ -25,7 +25,7 @@ async function Employee({ params }: { params: Props["params"] }) {
   const { ctx, membership } = await companyContext(lang, companyId);
   const data = await getEmployee(ctx, employeeId);
   if (!data) notFound();
-  const { employee: e, stubs, canDelete } = data;
+  const { employee: e, stubs, canDelete, vacationBank } = data;
   const name = `${e.firstName} ${e.lastName}`;
   const base = `/${lang}/app/c/${companyId}`;
   const manage = can(membership.role, "manage");
@@ -57,11 +57,20 @@ async function Employee({ params }: { params: Props["params"] }) {
           <h2 className="font-medium">{t.details}</h2>
           <dl className="mt-2 divide-y text-sm">
             {row(t.pay, <>{money(lang, e.payRate)} <span className="text-slate-500">{rateSuffix(t, e.payType)}</span>{e.defaultHours ? <span className="text-slate-500"> · {e.defaultHours.toString()} h</span> : null}</>)}
+            {e.occupation && row(t.occupationShort, e.occupation)}
             {row(t.payFrequency, dict.company.settings.freq[e.payFrequency])}
             {row(t.paymentMethod, t.method[e.paymentMethod])}
             {row(t.startDate, date(lang, e.startDate))}
             {row(t.ended, e.endDate ? date(lang, e.endDate) : notSet)}
             {row(t.emailShort, e.email ?? notSet)}
+            {row(t.homeAddressShort, e.addressLine1 ? (
+              <address className="not-italic">{e.addressLine1}{e.addressLine2 ? `, ${e.addressLine2}` : ""}<br />{e.city}, {e.addressProvince} {e.postalCode}</address>
+            ) : notSet)}
+            {e.workerType === "EMPLOYEE" && row(t.vacationTitle, <>
+              {t.vacationMode[e.vacationMode]}
+              {e.vacationMode !== "TIME_OFF" && <span className="text-slate-500"> · {e.vacationRate ? `${Math.round(Number(e.vacationRate) * 10_000) / 100}%` : t.vacationAuto}</span>}
+              {e.vacationMode === "ACCRUED" && <span className="block text-slate-600">{t.vacationBank}: {money(lang, vacationBank)}</span>}
+            </>)}
             {row(t.sin, e.sinLast4 ? <span className="font-mono">•••-••{e.sinLast4.slice(0, 1)}-{e.sinLast4.slice(1)}</span> : notSet)}
             {e.workerType === "CONTRACTOR" && row(t.businessNumberShort, e.businessNumber ? <span className="font-mono">{e.businessNumber}</span> : notSet)}
             {row(t.bank, e.bankAccountLast4 ? <span className="font-mono">{e.bankInstitution}-{e.bankTransit} ••••{e.bankAccountLast4}</span> : notSet)}

@@ -12,16 +12,17 @@
     "e2e:flow": "node e2e/payroll-flow.mjs"
   },
   "dependencies": {
+    "@payroll/db": "*",
+    "@payroll/payments": "*",
+    "@payroll/payroll-engine": "*",
+    "@payroll/service": "*",
+    "@react-pdf/renderer": "^4.9.2",
     "better-auth": "^1.7.30",
     "next": "16.5.3",
     "react": "19.3.1",
     "react-dom": "19.3.1",
     "react-qr-code": "^2.2.0",
-    "server-only": "^0.0.1",
-    "@payroll/service": "*",
-    "@payroll/payments": "*",
-    "@payroll/db": "*",
-    "@payroll/payroll-engine": "*"
+    "server-only": "^0.0.1"
   },
   "devDependencies": {
     "@tailwindcss/turbopack": "4.3.3",

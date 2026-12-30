@@ -32,6 +32,8 @@ async function EditEmployee({ params }: { params: Props["params"] }) {
     payFrequency: e.payFrequency, paymentMethod: e.paymentMethod, businessNumber: e.businessNumber,
     sinLast4: e.sinLast4, bankInstitution: e.bankInstitution, bankTransit: e.bankTransit, bankAccountLast4: e.bankAccountLast4,
     td1FederalClaim: s(e.td1FederalClaim), td1OntarioClaim: s(e.td1OntarioClaim), additionalTax: s(e.additionalTax),
+    occupation: e.occupation, addressLine1: e.addressLine1, addressLine2: e.addressLine2, city: e.city,
+    addressProvince: e.addressProvince, postalCode: e.postalCode, vacationMode: e.vacationMode, vacationRate: s(e.vacationRate),
     typeLocked: !data.canDelete,
   };
   const name = `${e.firstName} ${e.lastName}`;
@@ -43,7 +45,7 @@ async function EditEmployee({ params }: { params: Props["params"] }) {
         <input type="hidden" name="lang" value={lang} />
         <input type="hidden" name="companyId" value={companyId} />
         <input type="hidden" name="employeeId" value={employeeId} />
-        <WorkerFields dict={dict.company} companyFrequency={company.payFrequency} existing={existing} />
+        <WorkerFields dict={dict.company} provinces={dict.provinces} companyFrequency={company.payFrequency} existing={existing} />
       </ActionForm>
     </div>
   );

@@ -1,11 +1,15 @@
-import { encryptField, recordAudit, type PayFrequency, type PaymentMethod, type PayType, type Prisma, type WorkerType } from "@payroll/db";
+import { encryptField, recordAudit, type PayFrequency, type PaymentMethod, type PayType, type Prisma, type Province, type VacationMode, type WorkerType } from "@payroll/db";
+import { normalizePostalCode } from "./company";
 import { validateBankAccount } from "@payroll/payments";
+import { Money } from "@payroll/payroll-engine";
 import type { ServiceContext } from "./context";
 import { UserError } from "./errors";
 import { isoDate, normalizeSin, requireDate, requireMoney, requireText } from "./validation";
 
 export const PAY_FREQUENCIES: PayFrequency[] = ["WEEKLY", "BIWEEKLY", "SEMIMONTHLY", "MONTHLY"];
 export const PAYMENT_METHODS: PaymentMethod[] = ["DIRECT_DEPOSIT", "CHEQUE", "CASH"];
+export const VACATION_MODES: VacationMode[] = ["PAID_OUT", "ACCRUED", "TIME_OFF"];
+const PROVINCES: Province[] = ["AB", "BC", "MB", "NB", "NL", "NS", "NT", "NU", "ON", "PE", "QC", "SK", "YT"];
 /** Pay types each kind of worker can have. */
 export const PAY_TYPES: Record<WorkerType, PayType[]> = { EMPLOYEE: ["SALARY", "HOURLY"], CONTRACTOR: ["HOURLY", "FIXED"] };
 
@@ -34,6 +38,18 @@ export interface EmployeeInput {
   bankInstitution?: string;
   bankTransit?: string;
   bankAccount?: string;
+  /** Job title (optional) */
+  occupation?: string;
+  /** Home address (optional; if given: street, city, province and postal code) */
+  addressLine1?: string;
+  addressLine2?: string;
+  city?: string;
+  addressProvince?: string;
+  postalCode?: string;
+  /** Employees only. Default: PAID_OUT for hourly, TIME_OFF for salaried. */
+  vacationMode?: VacationMode;
+  /** Percent, e.g. "4". Blank = Ontario minimum (4%, 6% from 5 years of service). */
+  vacationRate?: string;
   /** TD1 totals; blank = basic personal amount. Employees only. */
   td1FederalClaim?: string;
   td1OntarioClaim?: string;
@@ -96,9 +112,39 @@ async function toEmployeeData(ctx: ServiceContext, raw: EmployeeInput, existing:
   }
 
   const optional = (v: string | undefined, f: string) => (!contractor && v && v.trim() ? requireMoney(v, f, { allowZero: true }) : null);
+  const text = (v: string | undefined, f: string, max = 200) => (v && v.trim() ? requireText(v, f, max) : null);
+
+  // Home address: all or nothing.
+  const address = { addressLine1: text(raw.addressLine1, "addressLine1"), addressLine2: text(raw.addressLine2, "addressLine2"), city: text(raw.city, "city", 100) };
+  const anyAddress = address.addressLine1 || address.addressLine2 || address.city || raw.postalCode?.trim();
+  let addressProvince: Province | null = null;
+  let postalCode: string | null = null;
+  if (anyAddress) {
+    if (!address.addressLine1) throw new UserError("Required", "addressLine1");
+    if (!address.city) throw new UserError("Required", "city");
+    if (!PROVINCES.includes(raw.addressProvince as Province)) throw new UserError("Choose a province", "addressProvince");
+    addressProvince = raw.addressProvince as Province;
+    postalCode = normalizePostalCode(raw.postalCode ?? "");
+  }
+
+  // Vacation pay (employees only).
+  let vacationMode: VacationMode = "TIME_OFF";
+  let vacationRate: string | null = null;
+  if (!contractor) {
+    vacationMode = raw.vacationMode ?? (raw.payType === "HOURLY" ? "PAID_OUT" : "TIME_OFF");
+    if (!VACATION_MODES.includes(vacationMode)) throw new UserError("Choose how vacation pay works", "vacationMode");
+    if (raw.vacationRate?.trim() && vacationMode !== "TIME_OFF") {
+      const pct = Number(raw.vacationRate.replace(/[%\s]/g, ""));
+      if (!Number.isFinite(pct) || pct < 4 || pct > 20) throw new UserError("Vacation pay must be between 4% and 20% (Ontario minimum is 4%)", "vacationRate");
+      vacationRate = (Math.round(pct * 100) / 10_000).toFixed(4);
+    }
+  }
+
   return {
     data: {
       workerType, firstName, lastName, email, startDate, endDate,
+      occupation: text(raw.occupation, "occupation", 100), ...address, addressProvince, postalCode,
+      vacationMode, vacationRate,
       payType: raw.payType, payRate, defaultHours, payFrequency, paymentMethod, businessNumber,
       ...(sin === undefined ? {} : sin === null ? { sinEncrypted: null, sinLast4: null } : sin),
       ...(bank ?? {}),
@@ -225,7 +271,7 @@ export function eligibleForPeriod(e: { status: string; endDate: Date | null }, p
 
 const LIST_SELECT = {
   id: true, workerType: true, firstName: true, lastName: true, email: true, payType: true, payRate: true, defaultHours: true,
-  payFrequency: true, paymentMethod: true, startDate: true, endDate: true, status: true,
+  payFrequency: true, paymentMethod: true, startDate: true, endDate: true, status: true, occupation: true, vacationMode: true, vacationRate: true,
   sinLast4: true, bankAccountLast4: true, businessNumber: true, td1FederalClaim: true, td1OntarioClaim: true,
 } as const;
 
@@ -257,13 +303,29 @@ export async function frequenciesInUse(ctx: ServiceContext, today = startOfToday
 export async function getEmployee(ctx: ServiceContext, employeeId: string, today = startOfToday()) {
   const e = await ctx.tdb.employee.findUnique({
     where: { id: employeeId },
-    select: { ...LIST_SELECT, bankInstitution: true, bankTransit: true, additionalTax: true, createdAt: true },
+    select: {
+      ...LIST_SELECT, bankInstitution: true, bankTransit: true, additionalTax: true, createdAt: true,
+      addressLine1: true, addressLine2: true, city: true, addressProvince: true, postalCode: true,
+    },
   });
   if (!e) return null;
+  const vacationBank = (await vacationBalances(ctx, [employeeId])).get(employeeId) ?? "0.00";
   const stubs = await ctx.tdb.payStub.findMany({
     where: { employeeId },
     orderBy: { payRun: { payDate: "desc" } },
     select: { id: true, gross: true, net: true, payRunId: true, payRun: { select: { payDate: true, status: true } } },
   });
-  return { employee: { ...e, active: isActive(e, today) }, stubs, canDelete: stubs.length === 0 };
+  return { employee: { ...e, active: isActive(e, today) }, stubs, canDelete: stubs.length === 0, vacationBank };
+}
+
+/** Banked vacation pay (accrued minus taken) on approved/paid runs, per employee, as "123.45". */
+export async function vacationBalances(ctx: ServiceContext, employeeIds: string[]) {
+  if (!employeeIds.length) return new Map<string, string>();
+  const rows = await ctx.tdb.payStub.groupBy({
+    by: ["employeeId"],
+    where: { employeeId: { in: employeeIds }, payRun: { status: { in: ["APPROVED", "PAID"] } } },
+    _sum: { vacationAccrued: true, vacationTaken: true },
+  });
+  const m = (x: { toString(): string } | null) => Money.of(x ? x.toString() : "0");
+  return new Map(rows.map((r) => [r.employeeId, m(r._sum.vacationAccrued).minus(m(r._sum.vacationTaken)).toFixed2()]));
 }

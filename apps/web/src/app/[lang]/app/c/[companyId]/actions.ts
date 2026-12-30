@@ -49,11 +49,12 @@ export async function saveCompanyDetails(_: ActionState, f: FormData): Promise<A
 
 const EMPLOYEE_KEYS = ["workerType", "firstName", "lastName", "email", "startDate", "endDate", "payType", "payRate", "defaultHours",
   "payFrequency", "paymentMethod", "sin", "businessNumber", "bankInstitution", "bankTransit", "bankAccount",
-  "td1FederalClaim", "td1OntarioClaim", "additionalTax"] as const;
+  "td1FederalClaim", "td1OntarioClaim", "additionalTax", "occupation", "addressLine1", "addressLine2", "city",
+  "addressProvince", "postalCode", "vacationMode", "vacationRate"] as const;
 const employeeInput = (f: FormData) => {
   const input = Object.fromEntries(EMPLOYEE_KEYS.map((k) => [k, str(f, k)])) as Record<string, string>;
   // Blank selects mean "use the default".
-  for (const k of ["workerType", "payFrequency", "paymentMethod"]) if (!input[k]) delete input[k];
+  for (const k of ["workerType", "payFrequency", "paymentMethod", "vacationMode"]) if (!input[k]) delete input[k];
   return input as unknown as EmployeeInput;
 };
 
@@ -131,7 +132,10 @@ export async function calculatePayRun(_: ActionState, f: FormData): Promise<Acti
   const ids = f.getAll("employeeId").map(String);
   const lines = ids
     .filter((id) => f.get(`include.${id}`) === "on")
-    .map((id) => ({ employeeId: id, hours: str(f, `hours.${id}`) || undefined, bonus: str(f, `bonus.${id}`) || undefined }));
+    .map((id) => ({
+      employeeId: id, hours: str(f, `hours.${id}`) || undefined, bonus: str(f, `bonus.${id}`) || undefined,
+      vacationPayout: str(f, `vacationPayout.${id}`) || undefined,
+    }));
   let runId: string;
   try {
     const run = await createDraftPayRun(ctx, {

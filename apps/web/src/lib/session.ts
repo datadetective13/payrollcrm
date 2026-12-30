@@ -18,7 +18,7 @@ export async function getCurrentUser(lang: string, opts: { require2fa?: boolean 
 export async function getMemberships(userId: string) {
   return getDb().membership.findMany({
     where: { userId },
-    include: { company: { select: { id: true, legalName: true, province: true, stage: true } } },
+    include: { company: { select: { id: true, legalName: true, tradeName: true, province: true, stage: true } } },
     orderBy: { createdAt: "asc" },
   });
 }

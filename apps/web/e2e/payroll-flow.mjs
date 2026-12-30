@@ -144,11 +144,24 @@ check("paid: 5 deposits settled (contractor by cheque) and CRA remittance due Ja
 // 6. Paystub and reports
 const stubHref = /href="([^"]*\/stubs\/[0-9a-f-]+)"/.exec(run.text)?.[1];
 const stub = await get(stubHref);
-check("paystub shows earnings, deductions, net, plain-language explanation and CRA factors", stub.text.includes("Statement of earnings") && stub.text.includes("Year to date") && stub.text.includes("Tax is worked out as if") && stub.text.includes("regular.federal.K2"));
+const stubMissing = [">Pay statement<", "Year to date", "Tax data (TD1)", "Pay distribution", "Tax is worked out as if", "regular.federal.K2"].filter((x) => !stub.text.includes(x));
+check("paystub shows earnings, deductions, net, plain-language explanation and CRA factors", stubMissing.length === 0, stubMissing.join(", "));
+const benStub = /href="([^"]*\/stubs\/[0-9a-f-]+)"/g;
+const stubLinks = [...run.text.matchAll(benStub)].map((x) => x[1]);
+let vacationSeen = false;
+for (const href of stubLinks) { const t = (await get(href)).text; if (t.includes("Ben Tremblay") && t.includes("Vacation pay (4%)")) vacationSeen = true; }
+check("hourly employee gets 4% vacation pay on the payslip", vacationSeen);
+const pdf = await fetch(BASE + stubHref + "/pdf", { headers: { cookie: cookie() } });
+const pdfBytes = new Uint8Array(await pdf.arrayBuffer());
+check("payslip downloads as a PDF", pdf.status === 200 && pdf.headers.get("content-type") === "application/pdf" && new TextDecoder().decode(pdfBytes.slice(0, 5)) === "%PDF-" && /attachment; filename="payslip-2026-12-24-/.test(pdf.headers.get("content-disposition") ?? ""), `${pdf.status} ${pdf.headers.get("content-type")}`);
 const fr = await get(stubHref.replace("/en/", "/fr/"));
 check("paystub in French", fr.text.includes("Relevé de paie") && fr.text.includes("Paie nette"));
 const all = await get(`${runPath}/payslips`);
-check("combined payslips: one per person, contractor gets a payment statement", (all.text.match(/>Statement of earnings</g) ?? []).length === 5 && (all.text.match(/>Payment statement</g) ?? []).length === 1 && all.text.includes("Paid by cheque") && all.text.includes("212 Maple Street"));
+check("combined payslips: one per person, contractor gets a payment statement", (all.text.match(/>Pay statement</g) ?? []).length === 5 && (all.text.match(/>Payment statement</g) ?? []).length === 1 && all.text.includes("Eight hundred fifty and 00/100 dollars") && all.text.includes("212 Maple Street"));
+const allPdf = await fetch(`${BASE}${runPath}/payslips/pdf`, { headers: { cookie: cookie() } });
+const allBytes = Buffer.from(await allPdf.arrayBuffer());
+const pages = (allBytes.toString("latin1").match(/\/Type\s*\/Page[^s]/g) ?? []).length;
+check("all payslips download as one PDF, a page each", allPdf.status === 200 && allBytes.subarray(0, 5).toString() === "%PDF-" && pages === 6, `pages=${pages}`);
 r = await submitForm(`/en/app/c/${companyPath.split("/").pop()}/employees/${eveId}`, "Delete permanently").catch(() => ({ status: 0 }));
 check("someone who has been paid has no delete button", r.status === 0);
 const reports = await get(`${companyPath}/reports?year=2026`);
@@ -161,6 +174,8 @@ const demo = await get(demoPath ?? "/");
 check("demo company: dashboard with tiles, chart and attention items",
   r.status === 303 && demo.text.includes("Maple Street Bakery") && demo.text.includes("Next payday") &&
   demo.text.includes("Payroll cost by month") && demo.text.includes("Ben Tremblay") && demo.text.includes("bounced"), r.location ?? String(r.status));
+const switcher = await get(`${demoPath}/employees`);
+check("company switcher lists both companies and keeps the section", switcher.text.includes("Switch company") && switcher.text.includes(`href="${companyPath}/employees"`) && switcher.text.includes("Maple Bakery Inc."));
 const demoRuns = await get(`${demoPath}/payruns`);
 check("demo company has 14 pay runs (13 paid, 1 bounced)", (demoRuns.text.match(/>Paid</g) ?? []).length === 13 && demoRuns.text.includes(">Funding failed<"));
 
@@ -172,6 +187,9 @@ const en2 = await api("/api/auth/two-factor/enable", { password, method: "totp" 
 await api("/api/auth/two-factor/verify-totp", { code: totp(new URL(en2.json.totpURI).searchParams.get("secret")) });
 const blocked = await get(runPath);
 check("another account gets not-found for this pay run", !blocked.text.includes("Dev Patel"));
+const blockedPdf = await fetch(`${BASE}${runPath}/payslips/pdf`, { redirect: "manual", headers: { cookie: cookie() } });
+const blockedBody = Buffer.from(await blockedPdf.arrayBuffer());
+check("another account can't download the payslips PDF", blockedPdf.status !== 200 && blockedBody.subarray(0, 5).toString() !== "%PDF-", String(blockedPdf.status));
 
 console.log(results.join("\n"));
 process.exit(results.some((l) => l.startsWith("FAIL")) ? 1 : 0);

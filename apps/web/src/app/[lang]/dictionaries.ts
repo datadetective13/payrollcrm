@@ -19,6 +19,12 @@ export async function getLocale(): Promise<Locale> {
   return locale;
 }
 
+/** For route handlers, which get the language from their params. */
+export async function getDictionaryFor(locale: string): Promise<Dictionary> {
+  if (!hasLocale(locale)) notFound();
+  return dictionaries[locale]();
+}
+
 export async function getDictionary(): Promise<Dictionary> {
   return dictionaries[await getLocale()]();
 }

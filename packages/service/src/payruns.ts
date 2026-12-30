@@ -5,7 +5,7 @@ import type { ServiceContext } from "./context";
 import { UserError } from "./errors";
 import { engineFrequency, remittanceDueDate } from "./periods";
 import { isReadyForPayroll } from "./company";
-import { eligibleForPeriod, PAY_FREQUENCIES } from "./employees";
+import { eligibleForPeriod, PAY_FREQUENCIES, vacationBalances } from "./employees";
 import { isoDate, requireDate, requireMoney } from "./validation";
 
 export interface PayRunLineInput {
@@ -14,7 +14,20 @@ export interface PayRunLineInput {
   hours?: string;
   /** one-off bonus this pay */
   bonus?: string;
+  /** employees on ACCRUED vacation: banked vacation pay to pay out this pay */
+  vacationPayout?: string;
 }
+
+/** Full years of service on `on`. */
+export function yearsOfService(start: Date, on: Date) {
+  let years = on.getUTCFullYear() - start.getUTCFullYear();
+  if (on.getUTCMonth() < start.getUTCMonth() || (on.getUTCMonth() === start.getUTCMonth() && on.getUTCDate() < start.getUTCDate())) years--;
+  return Math.max(0, years);
+}
+
+/** Ontario ESA minimum: 4% of wages, 6% once the employee has 5 years of service. */
+export const vacationRateFor = (e: { vacationRate: { toString(): string } | null; startDate: Date }, payDate: Date) =>
+  e.vacationRate ? e.vacationRate.toString() : yearsOfService(e.startDate, payDate) >= 5 ? "0.06" : "0.04";
 
 export interface CreatePayRunInput {
   /** Everyone on the run must be on this frequency. Default: the frequency of the people chosen. */
@@ -27,7 +40,8 @@ export interface CreatePayRunInput {
 
 type StubRow = {
   companyId: string; employeeId: string; hours: string | null; employeeName: string; bankLast4: string;
-  workerType: WorkerType; paymentMethod: PaymentMethod;
+  workerType: WorkerType; paymentMethod: PaymentMethod; bankInstitution: string | null; occupation: string | null;
+  vacationPay: string; vacationAccrued: string; vacationTaken: string; vacationRate: string | null;
   regularPay: string; bonus: string; gross: string; pensionable: string; insurable: string;
   cpp: string; cpp2: string; ei: string; federalTax: string; provincialTax: string; net: string;
   employerCpp: string; employerCpp2: string; employerEi: string; factors: Record<string, string>; taxYear: number;
@@ -67,6 +81,7 @@ export async function createDraftPayRun(ctx: ServiceContext, input: CreatePayRun
   const frequency = engineFrequency(payFrequency);
   const P = periodsPerYear(frequency);
   const stubs: StubRow[] = [];
+  const banked = await vacationBalances(ctx, employees.filter((e) => e.vacationMode === "ACCRUED").map((e) => e.id));
   for (const line of input.lines) {
     const e = byId.get(line.employeeId)!;
     const name = `${e.firstName} ${e.lastName}`;
@@ -86,17 +101,40 @@ export async function createDraftPayRun(ctx: ServiceContext, input: CreatePayRun
       regularPay = m(e.payRate).dividedBy(P).toCents();
     }
     const bonus = line.bonus && line.bonus.trim() ? Money.of(requireMoney(line.bonus, `bonus.${e.id}`, { allowZero: true })) : Money.zero();
+    const direct = e.paymentMethod === "DIRECT_DEPOSIT";
     const snapshot = {
-      companyId: ctx.companyId, employeeId: e.id, hours, employeeName: name,
+      companyId: ctx.companyId, employeeId: e.id, hours, employeeName: name, occupation: e.occupation,
       workerType: e.workerType, paymentMethod: e.paymentMethod,
-      bankLast4: e.paymentMethod === "DIRECT_DEPOSIT" ? e.bankAccountLast4 ?? "" : "",
+      bankLast4: direct ? e.bankAccountLast4 ?? "" : "", bankInstitution: direct ? e.bankInstitution : null,
+    };
+
+    // Vacation pay on regular wages (bonuses are treated as discretionary and excluded).
+    let vacationPay = Money.zero(), vacationAccrued = Money.zero(), vacationTaken = Money.zero();
+    let vacationRate: string | null = null;
+    const payout = line.vacationPayout?.trim() ? Money.of(requireMoney(line.vacationPayout, `vacationPayout.${e.id}`, { allowZero: true })) : Money.zero();
+    if (e.workerType === "EMPLOYEE" && e.vacationMode !== "TIME_OFF") {
+      vacationRate = vacationRateFor(e, payDate);
+      const earned = regularPay.times(vacationRate).toCents();
+      if (e.vacationMode === "PAID_OUT") {
+        vacationPay = earned;
+      } else {
+        vacationAccrued = earned;
+        const bank = Money.of(banked.get(e.id) ?? "0");
+        if (payout.gt(bank)) throw new UserError(`${name}: only $${bank.toFixed2()} of vacation pay is banked`, `vacationPayout.${e.id}`);
+        vacationTaken = payout;
+        vacationPay = payout;
+      }
+    }
+    if (payout.gt(0) && e.vacationMode !== "ACCRUED") throw new UserError(`${name}: vacation pay isn't banked for them, so there's nothing to pay out`, `vacationPayout.${e.id}`);
+    const vacation = {
+      vacationPay: vacationPay.toFixed2(), vacationAccrued: vacationAccrued.toFixed2(), vacationTaken: vacationTaken.toFixed2(), vacationRate,
     };
 
     if (e.workerType === "CONTRACTOR") {
       // Contractors invoice for their work: paid gross, nothing withheld, no employer CPP/EI.
       const gross = regularPay.plus(bonus).toFixed2();
       stubs.push({
-        ...snapshot, regularPay: regularPay.toFixed2(), bonus: bonus.toFixed2(), gross, pensionable: "0", insurable: "0",
+        ...snapshot, ...vacation, regularPay: regularPay.toFixed2(), bonus: bonus.toFixed2(), gross, pensionable: "0", insurable: "0",
         cpp: "0", cpp2: "0", ei: "0", federalTax: "0", provincialTax: "0", net: gross,
         employerCpp: "0", employerCpp2: "0", employerEi: "0", factors: {}, taxYear: payDate.getUTCFullYear(),
       });
@@ -105,7 +143,8 @@ export async function createDraftPayRun(ctx: ServiceContext, input: CreatePayRun
 
     const r = calculatePayPeriod({
       payDate: isoDate(payDate), frequency, province: "ON",
-      regularPay: regularPay.toFixed2(), nonPeriodicPay: bonus.toFixed2(),
+      // Vacation pay paid with the regular pay is periodic income, taxed like regular pay.
+      regularPay: regularPay.plus(vacationPay).toFixed2(), nonPeriodicPay: bonus.toFixed2(),
       td1: {
         federal: e.td1FederalClaim ? { kind: "amount", amount: e.td1FederalClaim.toString() } : { kind: "basic" },
         ontario: e.td1OntarioClaim ? { kind: "amount", amount: e.td1OntarioClaim.toString() } : { kind: "basic" },
@@ -115,7 +154,7 @@ export async function createDraftPayRun(ctx: ServiceContext, input: CreatePayRun
       ytd: await yearToDate(ctx, e.id, payDate),
     });
     stubs.push({
-      ...snapshot,
+      ...snapshot, ...vacation,
       regularPay: regularPay.toFixed2(), bonus: bonus.toFixed2(), gross: r.gross.toFixed2(),
       pensionable: r.gross.toFixed2(), insurable: r.gross.toFixed2(),
       cpp: r.cpp.toFixed2(), cpp2: r.cpp2.toFixed2(), ei: r.ei.toFixed2(),
@@ -313,7 +352,16 @@ export async function getPayRun(ctx: ServiceContext, runId: string) {
 export async function getPayStub(ctx: ServiceContext, stubId: string) {
   const stub = await ctx.tdb.payStub.findUnique({
     where: { id: stubId },
-    include: { payRun: true, employee: { select: { firstName: true, lastName: true, sinLast4: true, payType: true, payRate: true, businessNumber: true } } },
+    include: {
+      payRun: true,
+      employee: {
+        select: {
+          firstName: true, lastName: true, sinLast4: true, payType: true, payRate: true, businessNumber: true, vacationMode: true,
+          addressLine1: true, addressLine2: true, city: true, addressProvince: true, postalCode: true,
+          td1FederalClaim: true, td1OntarioClaim: true, additionalTax: true,
+        },
+      },
+    },
   });
   if (!stub) return null;
   const ytdWhere = {
@@ -322,9 +370,20 @@ export async function getPayStub(ctx: ServiceContext, stubId: string) {
   };
   const ytd = await ctx.tdb.payStub.aggregate({
     where: ytdWhere,
-    _sum: { gross: true, cpp: true, cpp2: true, ei: true, federalTax: true, provincialTax: true, net: true },
+    _sum: {
+      gross: true, cpp: true, cpp2: true, ei: true, federalTax: true, provincialTax: true, net: true,
+      regularPay: true, bonus: true, vacationPay: true, hours: true,
+    },
   });
-  return { stub, ytd: ytd._sum };
+  // Banked vacation pay after this pay (only meaningful for ACCRUED).
+  const bank = await ctx.tdb.payStub.aggregate({
+    where: { employeeId: stub.employeeId, payRun: { status: { in: COUNTS_FOR_YTD }, payDate: { lte: stub.payRun.payDate } } },
+    _sum: { vacationAccrued: true, vacationTaken: true },
+  });
+  const counted = COUNTS_FOR_YTD.includes(stub.payRun.status);
+  const vacationBank = m(bank._sum.vacationAccrued).minus(m(bank._sum.vacationTaken))
+    .plus(counted ? 0 : m(stub.vacationAccrued).minus(m(stub.vacationTaken))).toFixed2();
+  return { stub, ytd: ytd._sum, vacationBank };
 }
 
 /** Every payslip on a pay run, each with its year-to-date totals: for the combined download. */

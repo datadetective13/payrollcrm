@@ -7,6 +7,7 @@ import { date } from "@/lib/format";
 import { fmt, getDictionary } from "../../../../../../dictionaries";
 import { Loading } from "../../../loading-text";
 import { PayslipDocument } from "../payslip-document";
+import { DownloadIcon } from "@/components/icons";
 import { PrintButton } from "../stubs/[stubId]/print-button";
 
 type Props = PageProps<"/[lang]/app/c/[companyId]/payruns/[runId]/payslips">;
@@ -33,7 +34,10 @@ async function Payslips({ params }: { params: Props["params"] }) {
             <h1 className="page-title">{fmt(t.combinedTitle, { date: date(lang, run.payDate) })}</h1>
             <p className="muted mt-1">{fmt(t.combinedHelp, { n: String(slips.length) })}</p>
           </div>
-          <PrintButton label={t.printAll} />
+          <div className="flex gap-2">
+            <PrintButton label={t.printAll} />
+            <a href={`/${lang}/app/c/${companyId}/payruns/${runId}/payslips/pdf`} className="btn-primary gap-2" download><DownloadIcon className="h-4 w-4" />{dict.company.payslip.downloadAll}</a>
+          </div>
         </div>
       </div>
       {slips.map((slip) => (

@@ -20,7 +20,7 @@ async function NewEmployee({ params }: { params: PageProps<"/[lang]/app/c/[compa
       <h1 className="page-title">{t.newTitle}</h1>
       <input type="hidden" name="lang" value={lang} />
       <input type="hidden" name="companyId" value={companyId} />
-      <WorkerFields dict={dict.company} companyFrequency={company.payFrequency} />
+      <WorkerFields dict={dict.company} provinces={dict.provinces} companyFrequency={company.payFrequency} />
     </ActionForm>
   );
 }
