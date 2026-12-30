@@ -2,7 +2,7 @@ import "server-only";
 import type { Company, PayFrequency } from "@payroll/db";
 import {
   contractorPayments, PAY_FREQUENCIES, payPeriodRegister, payrollRegister, remittanceSummary, reportPayRuns, reportYears,
-  yearEndSlips, type ServiceContext,
+  employerCostSummary, yearEndSlips, type ServiceContext,
 } from "@payroll/service";
 import { Money } from "@payroll/payroll-engine";
 import { fmt, type Dictionary } from "@/app/[lang]/dictionaries";
@@ -12,7 +12,7 @@ import type { Cell, ReportColumn, ReportTable } from "./report-format";
 export { alignRight, cellText, reportCsv } from "./report-format";
 export type { Cell, ColumnKind, ReportColumn, ReportTable } from "./report-format";
 
-export const REPORT_KEYS = ["register", "annual", "yearend", "remittances", "contractors"] as const;
+export const REPORT_KEYS = ["register", "annual", "cost", "yearend", "remittances", "contractors"] as const;
 export type ReportKey = (typeof REPORT_KEYS)[number];
 export const isReportKey = (k: string): k is ReportKey => (REPORT_KEYS as readonly string[]).includes(k);
 
@@ -65,6 +65,8 @@ export async function buildReport(
     options: { runs, years, frequencies },
   };
   const filters = { mode, from, to, schedule, year } as Report["filters"];
+  /** "Year: 2026"; in French "Année : 2026". */
+  const kv = (label: string, value: string) => (lang === "fr" ? `${label} : ${value}` : `${label}: ${value}`);
 
   if (key === "register") {
     const regCols = (cpp2: boolean): ReportColumn[] => [
@@ -91,8 +93,8 @@ export async function buildReport(
       if (!run) return { ...base, error: t.noRuns, query, fileName, filters };
       reg = await payPeriodRegister(ctx, { runId: run.id });
       base.lines.push(
-        `${t.payDate}: ${date(lang, run.payDate)} · ${freq[run.frequency]} · ${dict.company.payRuns.status[run.status]}`,
-        `${t.period}: ${date(lang, run.periodStart)} – ${date(lang, run.periodEnd)}`,
+        kv(t.payDate, `${date(lang, run.payDate)} · ${freq[run.frequency]} · ${dict.company.payRuns.status[run.status]}`),
+        kv(t.period, `${date(lang, run.periodStart)} – ${date(lang, run.periodEnd)}`),
       );
       if (run.status === "DRAFT") base.notes.push(t.draftNote);
     } else {
@@ -100,7 +102,7 @@ export async function buildReport(
       fileName = `payroll-register-${from}-to-${to}`;
       if (from > to) return { ...base, error: t.rangeInvalid, query, fileName, filters };
       reg = await payPeriodRegister(ctx, { from: day(from), to: day(to), ...(schedule ? { frequency: schedule } : {}) });
-      base.lines.push(fmt(t.rangeNote, { from: date(lang, from), to: date(lang, to) }), `${t.schedule}: ${schedule ? freq[schedule] : t.allSchedules}`);
+      base.lines.push(fmt(t.rangeNote, { from: date(lang, from), to: date(lang, to) }), kv(t.schedule, `${schedule ? freq[schedule] : t.allSchedules}`));
     }
     if (!reg) return { ...base, error: t.noRuns, query, fileName, filters };
 
@@ -130,7 +132,38 @@ export async function buildReport(
   }
 
   const query = { year: String(year) };
-  base.lines.push(`${t.year}: ${year}`);
+  base.lines.push(kv(t.year, `${year}`));
+
+  if (key === "cost") {
+    const tc = t.costSummary;
+    const c = await employerCostSummary(ctx, year);
+    const amounts = (r: { gross: Money; employerCpp: Money; employerEi: Money; cost: Money }): Cell[] => [amt(r.gross), amt(r.employerCpp), amt(r.employerEi), amt(r.cost)];
+    const money4: ReportColumn[] = [
+      { label: t.gross, kind: "money" }, { label: t.employerCpp, kind: "money" }, { label: t.employerEi, kind: "money" }, { label: t.cost, kind: "money" },
+    ];
+    base.lines.push(fmt(tc.total, { amount: money(lang, c.totals.cost.toFixed2()) }));
+    if (c.totals.gross.gt(0)) {
+      // Display only: the share as a percentage of gross pay.
+      const share = Number(c.totals.employerCpp.plus(c.totals.employerEi).dividedBy(c.totals.gross).toString());
+      const pct = new Intl.NumberFormat(lang === "fr" ? "fr-CA" : "en-CA", { style: "percent", minimumFractionDigits: 1, maximumFractionDigits: 1 }).format(share);
+      base.lines.push(fmt(tc.share, { pct }));
+    }
+    base.notes.push(tc.notIncluded);
+    if (c.people.some((p) => p.workerType === "CONTRACTOR")) base.notes.push(tc.contractors);
+    base.tables.push({
+      title: tc.byMonth,
+      columns: [{ label: t.month, kind: "month" }, { label: tc.payRuns, kind: "count" }, { label: t.people, kind: "count" }, ...money4],
+      rows: c.months.map((r) => [r.month, String(r.payRuns), String(r.people), ...amounts(r)]),
+      total: [dict.company.common.total, String(c.totals.payRuns), String(c.totals.people), ...amounts(c.totals)],
+    });
+    base.tables.push({
+      title: tc.byPerson,
+      columns: [{ label: t.name, kind: "text" }, { label: t.type, kind: "text" }, { label: t.pays, kind: "count" }, ...money4],
+      rows: c.people.map((p) => [p.name, t.worker[p.workerType], String(p.pays), ...amounts(p)]),
+      total: [dict.company.common.total, null, String(c.people.reduce((a, p) => a + p.pays, 0)), ...amounts(c.totals)],
+    });
+    return { ...base, query, fileName: `employer-cost-${year}`, filters };
+  }
 
   if (key === "yearend") {
     const ye = t.ye;
@@ -139,7 +172,7 @@ export async function buildReport(
     if (!y) return { ...base, error: fmt(ye.unsupported, { year: String(year) }), query, fileName, filters };
     const sin = (last4: string | null) => (last4 ? `•••-••${last4.slice(0, 1)}-${last4.slice(1)}` : null);
     const sum = y.t4Summary;
-    if (company.craPayrollAccount) base.lines.push(`${ye.account}: ${company.craPayrollAccount}`);
+    if (company.craPayrollAccount) base.lines.push(kv(ye.account, `${company.craPayrollAccount}`));
     base.lines.push(fmt(ye.deadline, { date: date(lang, y.deadline) }), fmt(ye.slipCount, { n: String(sum.slips) }));
     base.notes.push(
       ye.notes.prep, fmt(ye.notes.boxes, { province: company.province }), ye.notes.sin,
@@ -219,7 +252,7 @@ export async function buildReport(
 
   if (key === "remittances") {
     const rows = await remittanceSummary(ctx, year);
-    if (company.craPayrollAccount) base.lines.push(`${t.craAccount}: ${company.craPayrollAccount}`);
+    if (company.craPayrollAccount) base.lines.push(kv(t.craAccount, `${company.craPayrollAccount}`));
     base.notes.push(t.remittancesHelp);
     base.tables.push({
       columns: [

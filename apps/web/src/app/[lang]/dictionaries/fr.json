@@ -515,6 +515,10 @@
         "yearend": {
           "title": "Sommaire T4 et T4A de fin d'année",
           "help": "Chaque case du T4 de chaque employé et du T4A de chaque entrepreneur, et le Sommaire T4 comparé aux versements. Pour produire auprès de l'ARC."
+        },
+        "cost": {
+          "title": "Sommaire des coûts de l'employeur",
+          "help": "Ce que la paie coûte vraiment : salaire brut plus votre part du RPC et de l'AE, par mois et par personne."
         }
       },
       "byRun": "Par paie",
@@ -624,6 +628,15 @@
           "box45Missing": "La case 45 (prestations dentaires) n'est pas remplie. L'ARC l'exige sur chaque T4.",
           "box45Link": "Choisissez-la dans les paramètres de paie"
         }
+      },
+      "costSummary": {
+        "byMonth": "Par mois",
+        "byPerson": "Par personne",
+        "payRuns": "Paies",
+        "total": "Coût total de la paie : {amount}",
+        "share": "Votre part du RPC et de l'AE ajoute {pct} au salaire brut.",
+        "notIncluded": "Non compris : l'impôt-santé des employeurs de l'Ontario (les employeurs admissibles ne le paient que sur la masse salariale au-delà de l'exonération de 1 million $), les primes de la WSIB et les avantages que vous payez.",
+        "contractors": "Les entrepreneurs coûtent ce qu'ils reçoivent : aucune part de l'employeur au RPC ni à l'AE sur leurs honoraires."
       }
     },
     "details": {

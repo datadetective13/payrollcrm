@@ -3,7 +3,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createPrismaClient, tenantDb } from "@payroll/db";
 import { FakePaymentsProvider } from "@payroll/payments";
 import {
-  approvePayRun, createDraftPayRun, createEmployee, getPayRun, payPeriodRegister, processFunding, recordReportExport,
+  approvePayRun, createDraftPayRun, createEmployee, employerCostSummary, getPayRun, payPeriodRegister, processFunding, recordReportExport,
   reportPayRuns, reportYears, updateDentalBenefitsCode, updatePayrollSettings, yearEndSlips, type ServiceContext,
 } from "../src";
 import { Money } from "@payroll/payroll-engine";
@@ -189,5 +189,38 @@ describe("T4 box 45 dental benefits", () => {
       { before: { dentalBenefitsCode: null }, after: { dentalBenefitsCode: 1 } },
       { before: { dentalBenefitsCode: 1 }, after: { dentalBenefitsCode: 3 } },
     ]);
+  });
+});
+
+describe("employer cost summary", () => {
+  it("adds the employer's CPP and EI to gross pay, by month and by person, paid runs only", async () => {
+    const ctx = await newCompany();
+    const ana = await createEmployee(ctx, { firstName: "Ana", lastName: "Silva", startDate: "2026-01-05", payType: "SALARY", payRate: "78000", sin: "130 692 544", ...bank });
+    const olivia = await createEmployee(ctx, { workerType: "CONTRACTOR", firstName: "Olivia", lastName: "Chen", startDate: "2026-01-05", payType: "FIXED", payRate: "850", paymentMethod: "CHEQUE" });
+    const june = [
+      await createDraftPayRun(ctx, { ...runs[0]!, lines: [{ employeeId: ana.id }, { employeeId: olivia.id }] }),
+      await createDraftPayRun(ctx, { ...runs[1]!, lines: [{ employeeId: ana.id }] }),
+    ];
+    for (const r of june) await pay(ctx, r.id);
+    const july = await createDraftPayRun(ctx, { payDate: "2026-07-10", periodStart: "2026-06-21", periodEnd: "2026-07-04", lines: [{ employeeId: ana.id }] });
+    await pay(ctx, july.id);
+    await createDraftPayRun(ctx, { payDate: "2026-07-24", periodStart: "2026-07-05", periodEnd: "2026-07-18", lines: [{ employeeId: ana.id }] }); // draft
+
+    const c = await employerCostSummary(ctx, 2026);
+    expect(c.months.map((x) => [x.month, x.payRuns, x.people])).toEqual([["2026-06", 2, 2], ["2026-07", 1, 1]]);
+    // The same numbers the pay period register gives for the year.
+    const reg = (await payPeriodRegister(ctx, { from: d("2026-01-01"), to: d("2026-12-31") }))!;
+    expect(c.totals.gross.toFixed2()).toBe(reg.totals.gross.toFixed2());
+    expect(c.totals.employerCpp.toFixed2()).toBe(reg.totals.employerCpp.toFixed2());
+    expect(c.totals.cost.toFixed2()).toBe(reg.totals.cost.toFixed2());
+    expect([c.totals.payRuns, c.totals.people]).toEqual([3, 2]);
+    for (const r of [...c.months, ...c.people]) expect(r.gross.plus(r.employerCpp).plus(r.employerEi).toFixed2()).toBe(r.cost.toFixed2());
+
+    const a = c.people.find((p) => p.employeeId === ana.id)!;
+    const o = c.people.find((p) => p.employeeId === olivia.id)!;
+    expect([a.pays, a.gross.toFixed2()]).toEqual([3, "9000.00"]);
+    expect(a.employerCpp.gt(0) && a.employerEi.gt(0)).toBe(true);
+    expect([o.workerType, o.cost.toFixed2(), o.employerCpp.toFixed2()]).toEqual(["CONTRACTOR", "850.00", "0.00"]);
+    expect((await employerCostSummary(ctx, 2027)).months).toEqual([]);
   });
 });

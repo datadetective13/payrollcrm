@@ -165,7 +165,7 @@ check("all payslips download as one PDF, a page each", allPdf.status === 200 && 
 r = await submitForm(`/en/app/c/${companyPath.split("/").pop()}/employees/${eveId}`, "Delete permanently").catch(() => ({ status: 0 }));
 check("someone who has been paid has no delete button", r.status === 0);
 const hub = await get(`${companyPath}/reports`);
-check("reports hub lists the five reports", ["Pay period register", "Annual payroll register", "Year-end T4 and T4A summary", "CRA remittances (PD7A)", "Contractor payments"].every((x) => hub.text.includes(x)) && hub.text.includes(`${companyPath}/reports/register`));
+check("reports hub lists the six reports", ["Pay period register", "Annual payroll register", "Employer cost summary", "Year-end T4 and T4A summary", "CRA remittances (PD7A)", "Contractor payments"].every((x) => hub.text.includes(x)) && hub.text.includes(`${companyPath}/reports/register`));
 const register = await get(`${companyPath}/reports/register`);
 check("pay period register defaults to the last paid run and lists everyone", register.status === 200 && register.text.includes("Dev Patel") && register.text.includes("Contractor") && register.text.includes("Employer CPP") && register.text.includes("Total cost") && register.text.includes("Dec 24, 2026"));
 const ranged = await get(`${companyPath}/reports/register?mode=range&from=2026-12-01&to=2026-12-31`);
@@ -185,6 +185,14 @@ const contractorsReport = await get(`${companyPath}/reports/contractors?year=202
 check("contractor payments report shows the business number", contractorsReport.text.includes("812345678RT0001"));
 const annual = await get(`${companyPath}/reports/annual?year=2026`);
 check("annual register lists employees only", annual.text.includes("Dev Patel") && !annual.text.includes("812345678RT0001"));
+const cost = await get(`${companyPath}/reports/cost?year=2026`);
+check("employer cost summary: by month and by person, with the employer's share", cost.status === 200 && ["By month", "December 2026", "By person", "Dev Patel", "Total cost of payroll", "on top of gross pay", "Employer Health Tax"].every((x) => cost.text.includes(x)));
+const costCsv = (await (await fetch(`${BASE}${companyPath}/reports/cost/download?year=2026&format=csv`, { headers: { cookie: cookie() } })).text()).replace(/^\uFEFF/, "").split("\r\n");
+const costTotal = costCsv.find((l) => l.startsWith("Total,"))?.split(",").pop();
+const registerTotal = csvLines.find((l) => l.startsWith("Total,"))?.split(",").pop();
+check("employer cost CSV: total cost matches the pay period register", costCsv[0] === "By month" && costCsv.some((l) => l.startsWith("2026-12,1,")) && !!costTotal && costTotal === registerTotal, `${costTotal} vs ${registerTotal}`);
+const costPdf = await fetch(`${BASE}${companyPath}/reports/cost/download?year=2026&format=pdf`, { headers: { cookie: cookie() } });
+check("employer cost summary downloads as PDF", costPdf.status === 200 && Buffer.from(await costPdf.arrayBuffer()).subarray(0, 5).toString() === "%PDF-");
 const ye = await get(`${companyPath}/reports/yearend?year=2026`);
 check("year-end report: T4 Summary, T4 slips and T4A for the contractor", ye.status === 200 && ["T4 Summary", "Employment income", "Total deductions reported", "T4 slips", "Dev Patel", "T4A slips", "812345678RT0001", "Fees for services"].every((x) => ye.text.includes(x)));
 check("year-end report warns that box 45 (dental benefits) isn't set, with a link to settings", ye.text.includes("isn&#x27;t set. CRA needs it on every T4.") && ye.text.includes(`${companyPath}/settings#year-end`));

@@ -282,3 +282,49 @@ export async function yearEndSlips(ctx: ServiceContext, year: number) {
     },
   };
 }
+
+/**
+ * What payroll cost the employer in a year (paid runs, by pay date): gross pay plus the
+ * employer's CPP (with CPP2) and EI, by month and by person. Contractors cost their fees.
+ */
+export async function employerCostSummary(ctx: ServiceContext, year: number) {
+  const runs = await ctx.tdb.payRun.findMany({
+    where: { status: "PAID", payDate: yearRange(year) },
+    orderBy: [{ payDate: "asc" }, { createdAt: "asc" }],
+    include: { stubs: { orderBy: { employeeName: "asc" } } },
+  });
+  type Amounts = { gross: Money; employerCpp: Money; employerEi: Money; cost: Money };
+  const zero = (): Amounts => ({ gross: Money.zero(), employerCpp: Money.zero(), employerEi: Money.zero(), cost: Money.zero() });
+  const add = (into: Amounts, s: (typeof runs)[number]["stubs"][number]) => {
+    const cpp = m(s.employerCpp).plus(m(s.employerCpp2));
+    into.gross = into.gross.plus(m(s.gross));
+    into.employerCpp = into.employerCpp.plus(cpp);
+    into.employerEi = into.employerEi.plus(m(s.employerEi));
+    into.cost = into.cost.plus(m(s.gross)).plus(cpp).plus(m(s.employerEi));
+  };
+
+  const months = new Map<string, Amounts & { month: string; payRuns: number; people: Set<string> }>();
+  const people = new Map<string, Amounts & { employeeId: string; name: string; workerType: "EMPLOYEE" | "CONTRACTOR"; pays: number }>();
+  const totals = zero();
+  for (const run of runs) {
+    const month = run.payDate.toISOString().slice(0, 7);
+    const mo = months.get(month) ?? { month, payRuns: 0, people: new Set<string>(), ...zero() };
+    mo.payRuns++;
+    for (const s of run.stubs) {
+      add(mo, s);
+      add(totals, s);
+      mo.people.add(s.employeeId);
+      const p = people.get(s.employeeId) ?? { employeeId: s.employeeId, name: s.employeeName, workerType: s.workerType, pays: 0, ...zero() };
+      p.name = s.employeeName;
+      p.pays++;
+      add(p, s);
+      people.set(s.employeeId, p);
+    }
+    months.set(month, mo);
+  }
+  return {
+    months: [...months.values()].map(({ people: ids, ...r }) => ({ ...r, people: ids.size })),
+    people: [...people.values()].sort((a, b) => a.name.localeCompare(b.name)),
+    totals: { ...totals, payRuns: runs.length, people: people.size },
+  };
+}

@@ -515,6 +515,10 @@
         "yearend": {
           "title": "Year-end T4 and T4A summary",
           "help": "Every box for each employee's T4 and each contractor's T4A, and the T4 Summary checked against what was remitted. Use it to file with CRA."
+        },
+        "cost": {
+          "title": "Employer cost summary",
+          "help": "What payroll really costs: gross pay plus your share of CPP and EI, by month and by person."
         }
       },
       "byRun": "By pay run",
@@ -624,6 +628,15 @@
           "box45Missing": "Box 45 (dental benefits) isn't set. CRA needs it on every T4.",
           "box45Link": "Choose it in Payroll settings"
         }
+      },
+      "costSummary": {
+        "byMonth": "By month",
+        "byPerson": "By person",
+        "payRuns": "Pay runs",
+        "total": "Total cost of payroll: {amount}",
+        "share": "Your CPP and EI add {pct} on top of gross pay.",
+        "notIncluded": "Not included: Ontario Employer Health Tax (eligible employers only pay it on payroll over the $1 million exemption), WSIB premiums and any benefits you pay for.",
+        "contractors": "Contractors cost what they're paid: there's no employer CPP or EI on their fees."
       }
     },
     "details": {
