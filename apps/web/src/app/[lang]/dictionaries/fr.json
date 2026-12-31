@@ -545,6 +545,10 @@
         "cost": {
           "title": "Sommaire des coûts de l'employeur",
           "help": "Ce que la paie coûte vraiment : salaire brut plus votre part du RPC et de l'AE, par mois et par personne."
+        },
+        "vacation": {
+          "title": "Paie de vacances due",
+          "help": "La paie de vacances accumulée par employé : le montant dû au 1er janvier, ce qui a été accumulé et versé pendant l'année, et ce que vous devez encore. Votre passif de paie de vacances."
         }
       },
       "byRun": "Par paie",
@@ -663,6 +667,23 @@
         "share": "Votre part du RPC et de l'AE ajoute {pct} au salaire brut.",
         "notIncluded": "Non compris : l'impôt-santé des employeurs de l'Ontario (les employeurs admissibles ne le paient que sur la masse salariale au-delà de l'exonération de 1 million $), les primes de la WSIB et les avantages que vous payez.",
         "contractors": "Les entrepreneurs coûtent ce qu'ils reçoivent : aucune part de l'employeur au RPC ni à l'AE sur leurs honoraires."
+      },
+      "vl": {
+        "total": "Paie de vacances due à la fin de {year} : {amount}",
+        "rate": "Taux",
+        "opening": "Dû au 1er janv.",
+        "banked": "Accumulé",
+        "paidOut": "Versé",
+        "owed": "Dû",
+        "active": "Actif",
+        "left": "Parti le {date}",
+        "inactive": "Inactif",
+        "counts": "Compte les paies approuvées et payées selon la date de paie. Les paies en brouillon ne sont pas incluses.",
+        "scope": "Seuls les employés dont la paie de vacances est accumulée figurent ici. La paie de vacances versée à chaque paie et les congés des salariés ne laissent rien à payer.",
+        "switched": "Certaines personnes n'accumulent plus de paie de vacances mais ont encore un solde (aucun taux affiché). Versez-le sur une paie.",
+        "none": "Aucune paie de vacances n'est accumulée cette année.",
+        "leftOwed": "{names} : ne travaille plus ici mais a encore droit à de la paie de vacances. L'Ontario exige de la verser dans les 7 jours suivant le dernier jour de travail, ou à la prochaine paie régulière si elle est plus tardive.",
+        "leftLink": "La verser sur une paie"
       }
     },
     "details": {

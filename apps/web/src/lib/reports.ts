@@ -2,7 +2,7 @@ import "server-only";
 import type { Company, PayFrequency } from "@payroll/db";
 import {
   contractorPayments, PAY_FREQUENCIES, payPeriodRegister, payrollRegister, remittanceSummary, reportPayRuns, reportYears,
-  employerCostSummary, yearEndSlips, type ServiceContext,
+  employerCostSummary, vacationLiability, yearEndSlips, type ServiceContext,
 } from "@payroll/service";
 import { Money } from "@payroll/payroll-engine";
 import { fmt, type Dictionary } from "@/app/[lang]/dictionaries";
@@ -12,7 +12,7 @@ import type { Cell, ReportColumn, ReportTable } from "./report-format";
 export { alignRight, cellText, reportCsv } from "./report-format";
 export type { Cell, ColumnKind, ReportColumn, ReportTable } from "./report-format";
 
-export const REPORT_KEYS = ["register", "annual", "cost", "yearend", "remittances", "contractors"] as const;
+export const REPORT_KEYS = ["register", "annual", "cost", "vacation", "yearend", "remittances", "contractors"] as const;
 export type ReportKey = (typeof REPORT_KEYS)[number];
 export const isReportKey = (k: string): k is ReportKey => (REPORT_KEYS as readonly string[]).includes(k);
 
@@ -163,6 +163,34 @@ export async function buildReport(
       total: [dict.company.common.total, null, String(c.people.reduce((a, p) => a + p.pays, 0)), ...amounts(c.totals)],
     });
     return { ...base, query, fileName: `employer-cost-${year}`, filters };
+  }
+
+  if (key === "vacation") {
+    const vl = t.vl;
+    const v = await vacationLiability(ctx, year);
+    const pct = (rate: string | null) => (rate ? new Intl.NumberFormat(lang === "fr" ? "fr-CA" : "en-CA", { style: "percent", maximumFractionDigits: 2 }).format(Number(rate)) : null);
+    const status = (r: (typeof v.rows)[number]) => (r.active ? vl.active : r.endDate ? fmt(vl.left, { date: date(lang, r.endDate) }) : vl.inactive);
+    base.lines.push(fmt(vl.total, { year: String(year), amount: money(lang, v.totals.closing.toFixed2()) }));
+    base.notes.push(vl.counts, vl.scope);
+    if (v.rows.length === 0) base.notes.push(vl.none);
+    if (v.rows.some((r) => r.rate === null)) base.notes.push(vl.switched);
+    let alert: Report["alert"];
+    const left = v.rows.filter((r) => r.leftOwed);
+    if (left.length) {
+      const text = fmt(vl.leftOwed, { names: left.map((r) => r.name).join("; ") });
+      base.notes.push(text);
+      alert = { text, link: vl.leftLink, href: `/${lang}/app/c/${company.id}/payruns/new` };
+    }
+    const amounts = (r: { opening: Money; accrued: Money; taken: Money; closing: Money }): Cell[] => [amt(r.opening), amt(r.accrued), amt(r.taken), amt(r.closing)];
+    base.tables.push({
+      columns: [
+        { label: t.name, kind: "text" }, { label: t.status, kind: "text" }, { label: vl.rate, kind: "text", width: 0.6 }, { label: t.pays, kind: "count" },
+        { label: vl.opening, kind: "money" }, { label: vl.banked, kind: "money" }, { label: vl.paidOut, kind: "money" }, { label: vl.owed, kind: "money" },
+      ],
+      rows: v.rows.map((r) => [r.name, status(r), pct(r.rate), String(r.pays), ...amounts(r)]),
+      total: [dict.company.common.total, null, null, String(v.rows.reduce((a, r) => a + r.pays, 0)), ...amounts(v.totals)],
+    });
+    return { ...base, query, fileName: `vacation-pay-owed-${year}`, filters, ...(alert ? { alert } : {}) };
   }
 
   if (key === "yearend") {

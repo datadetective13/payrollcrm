@@ -4,7 +4,8 @@ import { createPrismaClient, tenantDb } from "@payroll/db";
 import { FakePaymentsProvider } from "@payroll/payments";
 import {
   approvePayRun, createDraftPayRun, createEmployee, employerCostSummary, getPayRun, payPeriodRegister, processFunding, recordReportExport,
-  reportPayRuns, reportYears, updateDentalBenefitsCode, updatePayrollSettings, yearEndSlips, type ServiceContext,
+  reportPayRuns, reportYears, updateDentalBenefitsCode, updatePayrollSettings, vacationBalances, vacationLiability, yearEndSlips,
+  deactivateEmployee, type ServiceContext,
 } from "../src";
 import { Money } from "@payroll/payroll-engine";
 
@@ -222,5 +223,41 @@ describe("employer cost summary", () => {
     expect(a.employerCpp.gt(0) && a.employerEi.gt(0)).toBe(true);
     expect([o.workerType, o.cost.toFixed2(), o.employerCpp.toFixed2()]).toEqual(["CONTRACTOR", "850.00", "0.00"]);
     expect((await employerCostSummary(ctx, 2027)).months).toEqual([]);
+  });
+});
+
+describe("vacation pay owed", () => {
+  it("rolls banked vacation pay forward by year, and flags people who left with a balance", async () => {
+    const ctx = await newCompany();
+    const hourly = { lastName: "Tremblay", startDate: "2025-09-15", payType: "HOURLY" as const, payRate: "25", defaultHours: "80", ...bank };
+    const hannah = await createEmployee(ctx, { ...hourly, firstName: "Hannah", sin: "193456787", vacationMode: "ACCRUED" });
+    const leo = await createEmployee(ctx, { ...hourly, firstName: "Leo", sin: "130 692 544", vacationMode: "ACCRUED" });
+    const ben = await createEmployee(ctx, { ...hourly, firstName: "Ben", sin: "123 456 782", vacationMode: "PAID_OUT" });
+    // 80 h × $25 = $2,000 a pay; 4% banked = $80.
+    const first = await createDraftPayRun(ctx, { ...runs[0]!, lines: [{ employeeId: hannah.id }, { employeeId: leo.id }, { employeeId: ben.id }] });
+    await pay(ctx, first.id);
+    const second = await createDraftPayRun(ctx, { ...runs[1]!, lines: [{ employeeId: hannah.id, vacationPayout: "60" }] });
+    await pay(ctx, second.id);
+    await createDraftPayRun(ctx, { payDate: "2026-07-10", periodStart: "2026-06-21", periodEnd: "2026-07-04", lines: [{ employeeId: hannah.id }] }); // draft
+    await deactivateEmployee(ctx, leo.id, "2026-06-20");
+
+    const today = d("2026-12-31");
+    const v = await vacationLiability(ctx, 2026, today);
+    const row = (id: string) => v.rows.find((r) => r.employeeId === id);
+    expect(v.rows.map((r) => r.name)).toEqual(["Tremblay, Hannah", "Tremblay, Leo"]); // Ben's is paid every pay
+    const h = row(hannah.id)!;
+    expect([h.opening, h.accrued, h.taken, h.closing].map((x) => x.toFixed2())).toEqual(["0.00", "160.00", "60.00", "100.00"]);
+    expect([h.pays, h.rate, h.active, h.leftOwed]).toEqual([2, "0.04", true, false]);
+    const l = row(leo.id)!;
+    expect([l.closing.toFixed2(), l.active, l.leftOwed]).toEqual(["80.00", false, true]);
+    expect(v.totals.closing.toFixed2()).toBe("180.00");
+    // Matches the vacation bank shown on the employee page.
+    expect((await vacationBalances(ctx, [hannah.id])).get(hannah.id)).toBe("100.00");
+
+    // The next year opens with what was owed; the year before had nothing.
+    const next = await vacationLiability(ctx, 2027, d("2027-03-01"));
+    expect(next.rows.map((r) => [r.opening.toFixed2(), r.accrued.toFixed2(), r.closing.toFixed2(), r.pays])).toEqual([["100.00", "0.00", "100.00", 0], ["80.00", "0.00", "80.00", 0]]);
+    expect(next.totals.opening.toFixed2()).toBe("180.00");
+    expect((await vacationLiability(ctx, 2025, today)).rows).toEqual([]);
   });
 });

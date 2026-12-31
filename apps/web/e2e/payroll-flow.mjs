@@ -159,7 +159,7 @@ check("all payslips download as one PDF, a page each", allPdf.status === 200 && 
 r = await submitForm(`/en/app/c/${companyPath.split("/").pop()}/employees/${eveId}`, "Delete permanently").catch(() => ({ status: 0 }));
 check("someone who has been paid has no delete button", r.status === 0);
 const hub = await get(`${companyPath}/reports`);
-check("reports hub lists the six reports", ["Pay period register", "Annual payroll register", "Employer cost summary", "Year-end T4 and T4A summary", "CRA remittances (PD7A)", "Contractor payments"].every((x) => hub.text.includes(x)) && hub.text.includes(`${companyPath}/reports/register`));
+check("reports hub lists the seven reports", ["Pay period register", "Annual payroll register", "Employer cost summary", "Vacation pay owed", "Year-end T4 and T4A summary", "CRA remittances (PD7A)", "Contractor payments"].every((x) => hub.text.includes(x)) && hub.text.includes(`${companyPath}/reports/register`));
 const register = await get(`${companyPath}/reports/register`);
 check("pay period register defaults to the last paid run and lists everyone", register.status === 200 && register.text.includes("Dev Patel") && register.text.includes("Contractor") && register.text.includes("Employer CPP") && register.text.includes("Total cost") && register.text.includes("Dec 24, 2026"));
 const ranged = await get(`${companyPath}/reports/register?mode=range&from=2026-12-01&to=2026-12-31`);
@@ -187,6 +187,12 @@ const registerTotal = csvLines.find((l) => l.startsWith("Total,"))?.split(",").p
 check("employer cost CSV: total cost matches the pay period register", costCsv[0] === "By month" && costCsv.some((l) => l.startsWith("2026-12,1,")) && !!costTotal && costTotal === registerTotal, `${costTotal} vs ${registerTotal}`);
 const costPdf = await fetch(`${BASE}${companyPath}/reports/cost/download?year=2026&format=pdf`, { headers: { cookie: cookie() } });
 check("employer cost summary downloads as PDF", costPdf.status === 200 && Buffer.from(await costPdf.arrayBuffer()).subarray(0, 5).toString() === "%PDF-");
+const vac = await get(`${companyPath}/reports/vacation?year=2026`);
+check("vacation pay owed report renders (nobody banks vacation pay here)", vac.status === 200 && ["Vacation pay owed at the end of 2026: $0.00", "Only employees whose vacation pay is banked appear", "No vacation pay is banked"].every((x) => vac.text.includes(x)));
+const vacCsv = (await (await fetch(`${BASE}${companyPath}/reports/vacation/download?year=2026&format=csv`, { headers: { cookie: cookie() } })).text()).replace(/^\uFEFF/, "").split("\r\n");
+check("vacation pay owed CSV has the columns and a zero total", vacCsv.some((l) => l.startsWith("Name,Status,Rate,Pays,Owed Jan 1,Banked,Paid out,Owed")) && vacCsv.some((l) => l === "Total,,,0,0.00,0.00,0.00,0.00"), vacCsv.slice(0, 12).join(" | "));
+const vacPdf = await fetch(`${BASE}${companyPath}/reports/vacation/download?year=2026&format=pdf`, { headers: { cookie: cookie() } });
+check("vacation pay owed downloads as PDF", vacPdf.status === 200 && Buffer.from(await vacPdf.arrayBuffer()).subarray(0, 5).toString() === "%PDF-");
 const ye = await get(`${companyPath}/reports/yearend?year=2026`);
 check("year-end report: T4 Summary, T4 slips and T4A for the contractor", ye.status === 200 && ["T4 Summary", "Employment income", "Total deductions reported", "T4 slips", "Dev Patel", "T4A slips", "812345678RT0001", "Fees for services"].every((x) => ye.text.includes(x)));
 check("year-end report warns that box 45 (dental benefits) isn't set, with a link to settings", ye.text.includes("isn&#x27;t set. CRA needs it on every T4.") && ye.text.includes(`${companyPath}/settings#year-end`));

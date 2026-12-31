@@ -1,6 +1,8 @@
 import { recordAudit, type PayFrequency } from "@payroll/db";
 import { Money, ratesForPayDate, SUPPORTED_YEARS } from "@payroll/payroll-engine";
 import type { ServiceContext } from "./context";
+import { isActive, startOfToday } from "./employees";
+import { vacationRateFor } from "./payruns";
 
 const m = (x: { toString(): string } | null | undefined) => Money.of(x ? x.toString() : "0");
 const yearRange = (year: number) => ({ gte: new Date(Date.UTC(year, 0, 1)), lt: new Date(Date.UTC(year + 1, 0, 1)) });
@@ -327,4 +329,60 @@ export async function employerCostSummary(ctx: ServiceContext, year: number) {
     people: [...people.values()].sort((a, b) => a.name.localeCompare(b.name)),
     totals: { ...totals, payRuns: runs.length, people: people.size },
   };
+}
+
+/**
+ * Vacation pay liability for a calendar year: per employee with banked vacation pay (ACCRUED), the
+ * balance on January 1, what was banked and paid out during the year, and what's owed at the end.
+ * Counts approved and paid runs by pay date (the same runs the vacation bank uses); drafts don't count.
+ * `leftOwed` flags people who are no longer employed but still have vacation pay owing.
+ */
+export async function vacationLiability(ctx: ServiceContext, year: number, today = startOfToday()) {
+  const end = yearRange(year).lt;
+  const stubs = await ctx.tdb.payStub.findMany({
+    where: {
+      workerType: "EMPLOYEE",
+      payRun: { status: { in: ["APPROVED", "PAID"] }, payDate: { lt: end } },
+      OR: [{ vacationAccrued: { not: 0 } }, { vacationTaken: { not: 0 } }],
+    },
+    select: { employeeId: true, vacationAccrued: true, vacationTaken: true, payRun: { select: { payDate: true } } },
+  });
+  const start = yearRange(year).gte;
+  const sums = new Map<string, { opening: Money; accrued: Money; taken: Money; pays: number }>();
+  for (const s of stubs) {
+    const r = sums.get(s.employeeId) ?? { opening: Money.zero(), accrued: Money.zero(), taken: Money.zero(), pays: 0 };
+    if (s.payRun.payDate < start) r.opening = r.opening.plus(m(s.vacationAccrued)).minus(m(s.vacationTaken));
+    else {
+      r.accrued = r.accrued.plus(m(s.vacationAccrued));
+      r.taken = r.taken.plus(m(s.vacationTaken));
+      r.pays++;
+    }
+    sums.set(s.employeeId, r);
+  }
+  const employees = sums.size
+    ? await ctx.tdb.employee.findMany({
+        where: { id: { in: [...sums.keys()] } },
+        select: { id: true, firstName: true, lastName: true, status: true, endDate: true, startDate: true, vacationMode: true, vacationRate: true },
+      })
+    : [];
+  const rateOn = new Date(Math.min(today.getTime(), end.getTime() - 86_400_000));
+  const rows = employees
+    .map((e) => {
+      const s = sums.get(e.id)!;
+      const closing = s.opening.plus(s.accrued).minus(s.taken);
+      const active = isActive(e, today);
+      return {
+        employeeId: e.id, name: `${e.lastName}, ${e.firstName}`, active, endDate: e.endDate, vacationMode: e.vacationMode,
+        rate: e.vacationMode === "ACCRUED" ? vacationRateFor(e, rateOn) : null,
+        opening: s.opening, accrued: s.accrued, taken: s.taken, closing, pays: s.pays,
+        leftOwed: !active && closing.gt(0),
+      };
+    })
+    .filter((r) => !(r.opening.isZero() && r.accrued.isZero() && r.taken.isZero()))
+    .sort((a, b) => a.name.localeCompare(b.name));
+  const totals = rows.reduce(
+    (t, r) => ({ opening: t.opening.plus(r.opening), accrued: t.accrued.plus(r.accrued), taken: t.taken.plus(r.taken), closing: t.closing.plus(r.closing) }),
+    { opening: Money.zero(), accrued: Money.zero(), taken: Money.zero(), closing: Money.zero() },
+  );
+  return { rows, totals };
 }

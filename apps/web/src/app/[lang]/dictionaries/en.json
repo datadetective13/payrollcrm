@@ -545,6 +545,10 @@
         "cost": {
           "title": "Employer cost summary",
           "help": "What payroll really costs: gross pay plus your share of CPP and EI, by month and by person."
+        },
+        "vacation": {
+          "title": "Vacation pay owed",
+          "help": "Banked vacation pay per employee: what was owed on January 1, what was banked and paid out during the year, and what you still owe. Your vacation pay liability."
         }
       },
       "byRun": "By pay run",
@@ -663,6 +667,23 @@
         "share": "Your CPP and EI add {pct} on top of gross pay.",
         "notIncluded": "Not included: Ontario Employer Health Tax (eligible employers only pay it on payroll over the $1 million exemption), WSIB premiums and any benefits you pay for.",
         "contractors": "Contractors cost what they're paid: there's no employer CPP or EI on their fees."
+      },
+      "vl": {
+        "total": "Vacation pay owed at the end of {year}: {amount}",
+        "rate": "Rate",
+        "opening": "Owed Jan 1",
+        "banked": "Banked",
+        "paidOut": "Paid out",
+        "owed": "Owed",
+        "active": "Active",
+        "left": "Left {date}",
+        "inactive": "Inactive",
+        "counts": "Counts approved and paid pay runs by pay date. Draft pay runs aren't included.",
+        "scope": "Only employees whose vacation pay is banked appear. Vacation pay paid on every pay, and salaried time off, leave nothing owing.",
+        "switched": "Some people no longer bank vacation pay but still have a balance (no rate shown). Pay it out on a pay run.",
+        "none": "No vacation pay is banked for anyone in this year.",
+        "leftOwed": "{names}: no longer employed but still owed vacation pay. Ontario requires paying it within 7 days after their last day, or on their next regular pay day if that's later.",
+        "leftLink": "Pay it out on a pay run"
       }
     },
     "details": {

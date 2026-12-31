@@ -14,7 +14,7 @@ export {
   type CreatePayRunInput, type PayRunLineInput,
 } from "./payruns";
 export {
-  payrollRegister, remittanceSummary, contractorPayments, payPeriodRegister, reportPayRuns, reportYears, recordReportExport, yearEndSlips, T4A_THRESHOLD, employerCostSummary,
+  payrollRegister, remittanceSummary, contractorPayments, payPeriodRegister, reportPayRuns, reportYears, recordReportExport, yearEndSlips, T4A_THRESHOLD, employerCostSummary, vacationLiability,
   type RegisterFilter, type RegisterRow,
 } from "./reports";
 export { suggestPeriod, remittanceDueDate, engineFrequency } from "./periods";
