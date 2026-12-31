@@ -3,6 +3,7 @@
 // sign-up + 2FA → company → payroll settings → sample employees → pay run → approve →
 // simulated bank → paystub → reports. Run: `npm run e2e:flow -w @payroll/web`.
 import { randomUUID } from "node:crypto";
+import pg from "pg";
 import { nextCode } from "./mailbox.mjs";
 
 const BASE = process.env.E2E_BASE_URL ?? "http://localhost:3000";
@@ -244,6 +245,31 @@ const blockedReport = await fetch(`${BASE}${companyPath}/reports/register/downlo
 const blockedReportText = await blockedReport.text();
 check("another account can't download reports", blockedReport.status !== 200 && !blockedReportText.includes("Dev Patel"), String(blockedReport.status));
 check("another account can't download the payslips PDF", blockedPdf.status !== 200 && blockedBody.subarray(0, 5).toString() !== "%PDF-", String(blockedPdf.status));
+
+// 9. Report downloads: owners and admins only. There's no invite screen yet, so the test gives the
+// other account a role in the database the server uses (the same DATABASE_URL).
+if (!process.env.DATABASE_URL) throw new Error("Set DATABASE_URL (the server's database) to test company roles");
+const pgc = new pg.Client({ connectionString: process.env.DATABASE_URL });
+await pgc.connect();
+const otherId = (await (await fetch(`${BASE}/api/auth/get-session`, { headers: { cookie: cookie() } })).json()).user.id;
+const companyId = companyPath.split("/").pop();
+const setRole = (role) => pgc.query(
+  `INSERT INTO membership (id, "userId", "companyId", role) VALUES ($1, $2, $3, $4::"CompanyRole")
+   ON CONFLICT ("userId", "companyId") DO UPDATE SET role = EXCLUDED.role`, [randomUUID(), otherId, companyId, role]);
+const download = (fmt) => fetch(`${BASE}${companyPath}/reports/register/download?format=${fmt}`, { redirect: "manual", headers: { cookie: cookie() } });
+for (const role of ["VIEWER", "APPROVER"]) {
+  await setRole(role);
+  const page = await get(`${companyPath}/reports/register`);
+  check(`${role.toLowerCase()} sees reports on screen, without download buttons`, page.status === 200 && page.text.includes("Dev Patel") && page.text.includes("Only the company&#x27;s owners and admins can download reports.") && !page.text.includes("/reports/register/download"));
+  const csv = await download("csv"), pdf = await download("pdf");
+  const csvText = await csv.text();
+  check(`${role.toLowerCase()} can't download reports (CSV or PDF)`, csv.status === 403 && pdf.status === 403 && csvText.includes("Ask one of them for a copy") && !csvText.includes("Dev Patel"), `${csv.status} ${pdf.status}`);
+}
+await setRole("ADMIN");
+const adminPage = await get(`${companyPath}/reports/register`);
+const adminCsv = await download("csv");
+check("admin can download reports", adminPage.text.includes("/reports/register/download") && adminCsv.status === 200 && (await adminCsv.text()).includes("Dev Patel"), String(adminCsv.status));
+await pgc.end();
 
 console.log(results.join("\n"));
 process.exit(results.some((l) => l.startsWith("FAIL")) ? 1 : 0);

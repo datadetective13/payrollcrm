@@ -684,7 +684,9 @@
         "none": "No vacation pay is banked for anyone in this year.",
         "leftOwed": "{names}: no longer employed but still owed vacation pay. Ontario requires paying it within 7 days after their last day, or on their next regular pay day if that's later.",
         "leftLink": "Pay it out on a pay run"
-      }
+      },
+      "downloadOwnersOnly": "Only the company's owners and admins can download reports.",
+      "downloadForbidden": "Only the company's owners and admins can download reports. Ask one of them for a copy."
     },
     "details": {
       "title": "Company details",

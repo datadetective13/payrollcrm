@@ -684,7 +684,9 @@
         "none": "Aucune paie de vacances n'est accumulée cette année.",
         "leftOwed": "{names} : ne travaille plus ici mais a encore droit à de la paie de vacances. L'Ontario exige de la verser dans les 7 jours suivant le dernier jour de travail, ou à la prochaine paie régulière si elle est plus tardive.",
         "leftLink": "La verser sur une paie"
-      }
+      },
+      "downloadOwnersOnly": "Seuls les propriétaires et administrateurs de l'entreprise peuvent télécharger les rapports.",
+      "downloadForbidden": "Seuls les propriétaires et administrateurs de l'entreprise peuvent télécharger les rapports. Demandez-leur une copie."
     },
     "details": {
       "title": "Renseignements sur l'entreprise",

@@ -2,7 +2,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { AlertIcon, DownloadIcon } from "@/components/icons";
-import { companyContext } from "@/lib/company";
+import { can, companyContext } from "@/lib/company";
 import { date } from "@/lib/format";
 import { alignRight, buildReport, cellText, isReportKey, type Report } from "@/lib/reports";
 import { getDictionary, type Dictionary } from "../../../../../dictionaries";
@@ -19,7 +19,7 @@ async function ReportView({ params, searchParams }: { params: Props["params"]; s
   if (!isReportKey(report)) notFound();
   const dict = await getDictionary();
   const t = dict.company.reports;
-  const { ctx, company } = await companyContext(lang, companyId);
+  const { ctx, company, membership } = await companyContext(lang, companyId);
   const r = await buildReport(report, ctx, company, await searchParams, dict, lang);
   const base = `/${lang}/app/c/${companyId}/reports`;
   const download = (format: string) => `${base}/${report}/download?${new URLSearchParams({ ...r.query, format })}`;
@@ -32,7 +32,8 @@ async function ReportView({ params, searchParams }: { params: Props["params"]; s
           <h1 className="page-title mt-1">{r.title}</h1>
           <p className="muted mt-1">{t.cards[report].help}</p>
         </div>
-        {!r.error && (
+        {!r.error && !can(membership.role, "export") && <p className="max-w-xs text-sm text-slate-500">{t.downloadOwnersOnly}</p>}
+        {!r.error && can(membership.role, "export") && (
           <div className="flex flex-wrap gap-2">
             <a href={download("csv")} className="btn-secondary gap-2" download><DownloadIcon className="h-4 w-4" />{t.downloadCsv}</a>
             <a href={download("pdf")} className="btn-primary gap-2" download><DownloadIcon className="h-4 w-4" />{t.downloadPdf}</a>

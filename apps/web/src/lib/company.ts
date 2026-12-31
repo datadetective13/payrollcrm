@@ -9,6 +9,8 @@ export const ROLES = {
   manage: ["OWNER", "ADMIN"] as CompanyRole[],
   approve: ["OWNER", "ADMIN", "APPROVER"] as CompanyRole[],
   view: ["OWNER", "ADMIN", "APPROVER", "VIEWER"] as CompanyRole[],
+  /** downloading reports (CSV/PDF): files with pay and tax details leave the app */
+  export: ["OWNER", "ADMIN"] as CompanyRole[],
 };
 
 /**

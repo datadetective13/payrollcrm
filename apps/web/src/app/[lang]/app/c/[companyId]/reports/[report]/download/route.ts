@@ -1,5 +1,5 @@
 import { recordReportExport } from "@payroll/service";
-import { companyContext } from "@/lib/company";
+import { can, companyContext } from "@/lib/company";
 import { date } from "@/lib/format";
 import { csvResponse, pdfResponse } from "@/lib/pdf-response";
 import { renderReportPdf } from "@/lib/report-pdf";
@@ -12,7 +12,10 @@ export async function GET(req: Request, { params }: RouteContext<"/[lang]/app/c/
   const format = new URL(req.url).searchParams.get("format");
   if (!isReportKey(report) || (format !== "csv" && format !== "pdf")) return new Response("Not found", { status: 404 });
   const dict = await getDictionaryFor(lang);
-  const { ctx, company } = await companyContext(lang, companyId);
+  const { ctx, company, membership } = await companyContext(lang, companyId);
+  if (!can(membership.role, "export")) {
+    return new Response(dict.company.reports.downloadForbidden, { status: 403, headers: { "content-type": "text/plain; charset=utf-8" } });
+  }
   const query = Object.fromEntries(new URL(req.url).searchParams);
   const r = await buildReport(report, ctx, company, query, dict, lang);
   await recordReportExport(ctx, report, format, r.query);
