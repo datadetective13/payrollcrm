@@ -1,4 +1,5 @@
 import "server-only";
+import nodemailer, { type Transporter } from "nodemailer";
 
 export type Email = { to: string; subject: string; text: string; html: string };
 
@@ -8,18 +9,37 @@ function parseFrom(from: string) {
   return m ? { name: m[1]!, email: m[2]! } : { name: "", email: from.trim() };
 }
 
+let smtp: Transporter | undefined;
+
 /**
- * Sends one email. Production: Resend (RESEND_API_KEY, added by Vercel's Resend integration).
- * Local: Mailpit's HTTP API (MAILPIT_URL, e.g. http://localhost:8025), or the server log when
- * neither is set. Without a provider in production it throws: codes must never vanish silently.
+ * Sends one email, through the first provider that is configured:
+ * 1. SMTP (SMTP_USER + SMTP_PASSWORD): a Gmail account with an app password by default
+ *    (smtp.gmail.com:465), or any server via SMTP_HOST / SMTP_PORT. Emails anyone, no domain needed.
+ * 2. Resend (RESEND_API_KEY): its shared sender only reaches the Resend account's own address
+ *    until EMAIL_FROM is on a domain verified in Resend.
+ * 3. Mailpit's HTTP API (MAILPIT_URL, e.g. http://localhost:8025), for local development.
+ * 4. The server log, outside production. In production it throws: codes must never vanish.
  */
 export async function sendEmail(mail: Email): Promise<void> {
-  // Resend's shared test sender only delivers to the Resend account's own address. Set
-  // EMAIL_FROM to an address on a verified domain to email anyone.
-  const from = process.env["EMAIL_FROM"] || "Payroll CRM <onboarding@resend.dev>";
+  const smtpUser = process.env["SMTP_USER"];
+  const smtpPassword = process.env["SMTP_PASSWORD"];
   const resendKey = process.env["RESEND_API_KEY"];
   const mailpit = process.env["MAILPIT_URL"];
 
+  if (smtpUser && smtpPassword) {
+    const port = Number(process.env["SMTP_PORT"] || 465);
+    smtp ??= nodemailer.createTransport({
+      host: process.env["SMTP_HOST"] || "smtp.gmail.com",
+      port,
+      secure: port === 465,
+      auth: { user: smtpUser, pass: smtpPassword },
+    });
+    // Gmail sends only as the signed-in account, so the address defaults to SMTP_USER.
+    const from = process.env["EMAIL_FROM"] || `Payroll CRM <${smtpUser}>`;
+    await smtp.sendMail({ from, to: mail.to, subject: mail.subject, text: mail.text, html: mail.html });
+    return;
+  }
+  const from = process.env["EMAIL_FROM"] || "Payroll CRM <onboarding@resend.dev>";
   if (resendKey) {
     const res = await fetch("https://api.resend.com/emails", {
       method: "POST",
@@ -43,7 +63,7 @@ export async function sendEmail(mail: Email): Promise<void> {
     console.info(`[email] to ${mail.to}: ${mail.subject}\n${mail.text}`);
     return;
   }
-  throw new Error("No email provider configured: set RESEND_API_KEY");
+  throw new Error("No email provider configured: set SMTP_USER and SMTP_PASSWORD, or RESEND_API_KEY");
 }
 
 const escapeHtml = (s: string) => s.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!);
